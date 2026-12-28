@@ -4,9 +4,9 @@ One source, many facets.
 
 Facet 是一款本地优先的学术演示编辑器。以 16:9 幻灯片为单位，手写每页的观点和证据，用 Markdown 保存。文稿库按课题整理从读论文到成果汇报的全过程。
 
-## 开始使用 v0.2.0
+## 开始使用 v0.2.1
 
-1. 从 [GitHub Releases](https://github.com/YangAtlas/Facet/releases/tag/v0.2.0) 下载并安装 Facet。首次打开会显示一份使用模拟数据的四页示例。
+1. 从 [GitHub Releases](https://github.com/YangAtlas/Facet/releases/tag/v0.2.1) 下载并安装 Facet。首次打开会显示一份使用模拟数据的四页示例。
 2. 点击顶部「新建演示」，或在右侧「版式」里点「从模板新建」，选择一套带封面的整场提纲。修改封面标题会同步更新文稿名。也可从空白页开始，或打开学术示例。切到「大纲」，每页一行。直接改章节和标题，拖动左侧页码调整顺序，点右侧箭头回到画布。
 3. 回到「画布」，从「版式」选择封面、图文、对照、流程、公式推导、实验分析或总结等单页模板。空页保留已写的标题，有正文时会在后面插入新页。常用页面可以「存为单页模板」，供本机复用。单页模板只保存版式和内容。要连图片一起复制，请用「复用页面」。
 4. 点击组件编辑图注、表格单元格、流程步骤、趋势图数据或 LaTeX 公式。用「主题」设置汇报人、单位和日期，默认使用学术蓝，也可选浙大蓝或青绿。
@@ -37,6 +37,15 @@ Facet 是一款本地优先的学术演示编辑器。以 16:9 幻灯片为单�
 - **自动高度**　适合持续写作。收窄时文字会换行，手动压低时内容会缩小以适应高度。若仍放不下，组件会撑高以保留原文。图片保持长宽比。
 - **卡片配色**　从深蓝、青绿、暗红、赭橙、深紫、金黄、石墨灰中选择。原稿的自定义颜色在换色前会保留。
 
+### 在设置中确认文稿库位置
+
+1. 点编辑器底栏的「设置」或文稿库侧栏的「文稿库位置」。桌面版也可用 ⌘ + , 或 Ctrl + ,。可以查看、复制当前路径，或直接打开所在文件夹。
+2. 首次升级保持应用内存储，旧文稿无需导入。要改为普通文件夹，点「更改位置」并选择上级目录。Facet 会预览完整路径，在该目录下新建「Facet 文稿库」，同名目录会保留并自动避让。
+3. 核对文稿数和路径后点「确认更改」。文稿、所有库内图片及回收站内容复制并校验成功后生效，原库留作备份。再次更改时，旧位置不会跟随更新。
+4. 新目录中每份文稿都有独立文件夹，含 `slides.md` 和图片。请保留隐藏索引 `.facet-library.json`，通过应用编辑文稿。若移动存储设备离线，请重新连接并重启。需要对外分享或用其他编辑器改写时，请使用「另存为」或「导出汇总」。
+
+文稿库位置与「保存」指定的外部 Markdown 文件相互独立。浏览器版使用浏览器本地存储，清除浏览数据前请导出汇总备份。
+
 ### 一个课题，一条时间线
 
 1. 打开「文稿库」，点「课题」旁的加号创建课题。选中课题后点「新建演示」，新文稿会带上该课题。也可在新建时直接填写「所属课题」，或留空稍后归档。
@@ -49,7 +58,7 @@ Facet 是一款本地优先的学术演示编辑器。以 16:9 幻灯片为单�
 | 课题讨论 | 组会汇报、研究提案 | 已有结果如何影响下一步？一项新想法值得做哪个最小实验？ |
 | 学术报告 | 文献综述、研究报告、毕业答辩 | 如何把已有研究、贡献和证据系统地讲给听众？ |
 
-文稿库自动保存在当前浏览器或桌面应用内。可搜索课题、文稿名和页标题。已有文稿没有课题时在「未归档」中，没有已知分类时在「未分类」中。用文稿右侧的下拉菜单调整归属，点标题旁的铅笔修改课题名或分类显示名。重开库内副本不会自动写回原文件，移入回收站也不会删除磁盘原件。
+文稿库自动保存在当前浏览器，或桌面版设置中显示的位置。可搜索课题、文稿名和页标题。已有文稿没有课题时在「未归档」中，没有已知分类时在「未分类」中。用文稿右侧的下拉菜单调整归属，点标题旁的铅笔修改课题名或分类显示名。重开库内副本不会自动写回原文件，移入回收站也不会删除磁盘原件。
 
 「导出汇总」将当前筛选结果按「课题 / 分类 / 文稿」建目录，打包为 ZIP。根目录的 `汇报目录.md` 按时间列出每个课题的文稿、链接和提纲。每份文稿包含 `slides.md` 和已引用的本机图片。要备份全部文稿，请在「全部文稿」清空搜索、选中「全部」后导出。用「导入汇总」可恢复为独立副本。
 
@@ -78,13 +87,13 @@ Facet 是一款本地优先的学术演示编辑器。以 16:9 幻灯片为单�
 
 ## 下载与安装
 
-已发布版本可从 [Releases](https://github.com/YangAtlas/Facet/releases) 下载。v0.1 用户首次升级需要手动安装 v0.2.0。继续使用旧 .facet 文件时请保留 [v0.1.3](https://github.com/YangAtlas/Facet/releases/tag/v0.1.3)。
+已发布版本可从 [Releases](https://github.com/YangAtlas/Facet/releases) 下载。v0.1 用户首次升级需要手动安装 v0.2.1。继续使用旧 .facet 文件时请保留 [v0.1.3](https://github.com/YangAtlas/Facet/releases/tag/v0.1.3)。
 
-| 平台 | 下载 v0.2.0 |
+| 平台 | 下载 v0.2.1 |
 | --- | --- |
-| Windows x64 | [安装版](https://github.com/YangAtlas/Facet/releases/download/v0.2.0/Facet-0.2.0-win-x64-setup.exe) · [便携版](https://github.com/YangAtlas/Facet/releases/download/v0.2.0/Facet-0.2.0-win-x64-portable.exe) |
-| Apple 芯片 Mac | [arm64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.2.0/Facet-0.2.0-mac-arm64.dmg) |
-| Intel Mac | [x64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.2.0/Facet-0.2.0-mac-x64.dmg) |
+| Windows x64 | [安装版](https://github.com/YangAtlas/Facet/releases/download/v0.2.1/Facet-0.2.1-win-x64-setup.exe) · [便携版](https://github.com/YangAtlas/Facet/releases/download/v0.2.1/Facet-0.2.1-win-x64-portable.exe) |
+| Apple 芯片 Mac | [arm64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.2.1/Facet-0.2.1-mac-arm64.dmg) |
+| Intel Mac | [x64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.2.1/Facet-0.2.1-mac-x64.dmg) |
 
 ### 版本更新
 

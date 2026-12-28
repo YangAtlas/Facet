@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react'
 import {
   AlertTriangle, ArrowDown, ArrowUp, BookOpen, Check, ChevronLeft, ChevronRight,
   Code2, Copy, CopyPlus, Download, FilePlus2, FolderOpen, Layers, ListTree, Monitor, Play,
-  Plus, Redo2, Save, SaveAll, Trash2, Undo2, X, Palette,
+  Plus, Redo2, Save, SaveAll, Settings as SettingsIcon, Trash2, Undo2, X, Palette,
 } from 'lucide-react'
 import {
   appendBlock, normalizeEol, originalOffset, pageAction, pageAt, parseDeck, patch, setHeading, setName, slice, textareaEdit,
@@ -20,6 +20,7 @@ import { Slide } from './Slide'
 import { Outline } from './Outline'
 import { ReuseDialog } from './ReuseDialog'
 import { Updates } from './Updates'
+import { Settings } from './Settings'
 import { scaledBlock, formatBlock, type BlockStyle } from './scale'
 import { addBeside, pageFlow, removeBlock, rowAt, styleBlock, swapBlocks } from './flow'
 import { exportSlides } from './pdf'
@@ -49,6 +50,10 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
   const theme = useRef<HTMLDialogElement>(null)
   const [themeOpen,setThemeOpen] = useState(false)
   const [library,setLibrary] = useState(false)
+  const [settings,setSettings] = useState(false)
+  useEffect(()=>window.facetDesktop?.library?.onShow(()=>{
+    if (!doc.busy && !playing && !document.querySelector('dialog[open]')) setSettings(true)
+  }),[doc.busy,playing])
   const [reuse,setReuse] = useState(false)
   const [initialTopic,setInitialTopic] = useState<string>()
   const [newTopic,setNewTopic] = useState('')
@@ -402,6 +407,7 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
       <button className="sd-category" disabled={doc.busy} onClick={()=>showLibrary(deck.meta.topic.trim())}><FolderOpen size={14}/>{deck.meta.topic||'未归档'} / {labelFor(folderOf(deck.meta.category),labels)}</button>
       <span role="status"><Check size={13}/>{doc.notice || (doc.draftFailed || doc.libraryError ? '本机草稿不可用' :
         doc.dirty ? '本机文稿 · 未保存到文件' : doc.file.name || (source === sample ? '示例演示 · 模拟数据' : '本机文稿'))}</span>
+      <button className="sd-settings-button" disabled={doc.busy} title="设置" onClick={()=>setSettings(true)}><SettingsIcon size={14}/>设置</button>
       {window.facetDesktop?.updates && <Updates doc={doc}/>}
       <span>第 {index+1} / {pages.length} 页</span><span>16:9</span>
     </footer>
@@ -410,7 +416,8 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
     </dialog>
     {reuse && <ReuseDialog doc={doc} labels={labels} close={()=>setReuse(false)}
       library={()=>{setReuse(false);showLibrary()}}/>}
-    {library && <Library doc={doc} labels={labels} initialTopic={initialTopic} updateLabels={setLabels} close={()=>setLibrary(false)}
+    {settings && <Settings doc={doc} close={()=>setSettings(false)}/>}
+    {library && <Library doc={doc} labels={labels} initialTopic={initialTopic} settings={()=>setSettings(true)} updateLabels={setLabels} close={()=>setLibrary(false)}
       editing={()=>{setLibrary(false);setTab('组件');switchView('画布')}}
       open={()=>{setLibrary(false);void open()}} create={topic=>{setLibrary(false);showTemplates(topic)}}/>}
     <dialog className="sd-new" ref={dialog}>

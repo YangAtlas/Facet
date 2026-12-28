@@ -1,5 +1,7 @@
-export {}
+import type {DocumentEntry,FolderEntry} from './slides/library'
 declare global {
+  type LibraryLocation={path:string;custom:boolean;unavailable?:boolean}
+  type LibraryChoice={path:string;id:string}
   type UpdateState = {
     version:string
     phase:'idle'|'checking'|'current'|'available'|'downloading'|'ready'|'installing'|'error'
@@ -10,6 +12,20 @@ declare global {
   }
   interface Window {
     facetDesktop?: {
+      library:{
+        info():Promise<LibraryLocation>
+        pick():Promise<LibraryChoice|null>
+        reveal():Promise<void>
+        begin(request:{id:string;count:number}):Promise<void>
+        append(request:{id:string;item:FolderEntry}):Promise<void>
+        finish(id:string):Promise<LibraryLocation>
+        abort(id:string):Promise<void>
+        read(request:{kind:'list'}):Promise<DocumentEntry[]>
+        read(request:{kind:'entry';id:string}):Promise<DocumentEntry|undefined>
+        read(request:{kind:'pictures';id:string}):Promise<Record<string,string>|undefined>
+        write(batch:FolderEntry[]):Promise<void>
+        onShow(callback:()=>void):()=>void
+      }
       updates:{
         get():Promise<UpdateState>
         check():Promise<UpdateState>

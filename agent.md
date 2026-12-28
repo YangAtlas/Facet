@@ -40,6 +40,7 @@ Facet v0.2 的主线是本地优先、基于 Markdown 的可视化学术演示�
 | 图片与文稿库 | `src/slides/assets.ts` 解析图像和单篇 ZIP。`library.ts` 负责 IndexedDB 的文稿和图片、汇总打包与恢复。`ReportLibrary.tsx` 负责课题时间线、分类、检索与回收站。库内副本不保留桌面写入令牌 |
 | 组件布局 | `flow.ts` 处理单列、相邻并排、交换和删除。`scale.ts` 解析块尾的 `facet-scale`、`facet-layout` 注释。`Block.tsx` 负责独立宽高、Shift 等比缩放与内容适配。拖动期间预览，松手一次写回。只读视图隐藏手柄与分栏线 |
 | 桌面更新 | `electron/updates.cjs` 处理正式版检查、下载和安装，`src/slides/Updates.tsx` 处理提醒及重启前的草稿检查。发布流程与验证见 [桌面发布指南](docs/desktop-updates.md) |
+| 文稿库位置 | `Settings.tsx` 展示实际路径、迁移预览和进度。`library.ts` 选择现有 IndexedDB 或桌面文件夹。`electron/library.cjs` 仅接收系统对话框选择的目标，校验成功后切换，原库保留。目录不可用时不要静默回退。回归见 `tests/library-folders.test.ts`、`tests/e2e/settings.spec.ts` 和 `scripts/desktop-check.mjs` |
 | 桌面存储 | `electron/slides.cjs` 读写 Markdown，`electron/slide-assets.cjs` 以文稿目录为根读写本地图片。新增 IPC 时同步修改主进程、preload 和 `src/desktop.d.ts` |
 | PDF | `src/slides/pdf.tsx` 使用只读幻灯片检查每页溢出，再交给浏览器打印窗口或 Electron 的 `export:pdf` |
 

@@ -5,7 +5,18 @@ const listen=channel=>callback=>{
   ipcRenderer.on(channel,handler)
   return ()=>ipcRenderer.removeListener(channel,handler)
 }
+const libraryCall=name=>async arg=>{
+  const value=await ipcRenderer.invoke('library:'+name,arg)
+  if(value?.error) throw new Error(value.error)
+  return value
+}
 contextBridge.exposeInMainWorld('facetDesktop',{
+  library:{
+    info:libraryCall('info'),pick:libraryCall('pick'),reveal:libraryCall('reveal'),
+    begin:libraryCall('begin'),append:libraryCall('append'),finish:libraryCall('finish'),
+    abort:libraryCall('abort'),read:libraryCall('read'),write:libraryCall('write'),
+    onShow:listen('library:settings'),
+  },
   updates:{
     get:call('updates:get'),check:call('updates:check'),
     download:call('updates:download'),install:call('updates:install'),

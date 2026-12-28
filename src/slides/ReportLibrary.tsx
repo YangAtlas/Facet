@@ -15,9 +15,10 @@ type Props = {
   initialTopic?:string
   open:()=>void
   editing:()=>void
+  settings:()=>void
 }
 
-export function Library({doc,labels,updateLabels,close,create,open,editing,initialTopic}:Props) {
+export function Library({doc,labels,updateLabels,close,create,open,editing,initialTopic,settings}:Props) {
   const modal = useRef<HTMLDialogElement>(null)
   const upload = useRef<HTMLInputElement>(null)
   const [rows,setRows] = useState<Report[]>([])
@@ -147,7 +148,8 @@ export function Library({doc,labels,updateLabels,close,create,open,editing,initi
           onClick={()=>chooseTopic(t)}><FolderIcon/><span>{t}</span><small>{active.filter(row=>row.topic===t).length}</small></button>)}
         <button aria-pressed={topic===''} onClick={()=>chooseTopic('')}><FolderIcon/>未归档<small>{active.filter(row=>!row.topic).length}</small></button>
         <button aria-pressed={trash} onClick={()=>chooseTopic(undefined,true)}><Trash2/>回收站<small>{rows.length-active.length}</small></button>
-        <p>文稿保存在本机。导出汇总可备份 Markdown、图片和汇报目录。</p>
+        <p>导出汇总可备份 Markdown、图片和汇报目录。</p>
+        <button disabled={busy} onClick={settings}><FolderOpen/>文稿库位置</button>
       </aside>
       <section>
         <header>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { download } from '../core/export'
 import { parseDeck, type Frame } from './markdown'
 import { blank, sample } from './templates'
-import { entryFor, picturesFor, writeEntry, type DocumentEntry } from './library'
+import { copyLibrary, entryFor, picturesFor, writeEntry, type DocumentEntry } from './library'
 import { copyPages, type PageCopy } from './reuse'
 import { addRaster, libraryBytes, total, bundle, draftImages, imageKey, linkedImages, openBundle, referencedAssets, references, type Assets } from './assets'
 
@@ -227,6 +227,14 @@ export function useDeck() {
     return !busy && !restoring && ((await flush() && !imageError) || !dirty ||
       window.confirm('文稿库写入失败，继续将替换本机草稿，确认继续？'))
   }
+  async function moveLibrary(id:string,progress:(done:number,total:number)=>void) {
+    if (busy || restoring || imageError) throw new Error('当前文稿尚未恢复，请先检查图片和文稿库。')
+    setBusy(true)
+    try {
+      if (!await flush()) throw new Error('当前修改尚未写入文稿库，请先检查存储位置。')
+      return await copyLibrary(id,progress)
+    } finally {setBusy(false)}
+  }
   function canLeave(saved=!libraryError) {
     if (busy) return false
     if (persist({source, index},project.current) && !imageError && saved) return true
@@ -328,7 +336,7 @@ export function useDeck() {
   }
   return { deck, index, change, undo, replace, mayReplace, canLeave, open, save, busy:busy || restoring, file, dirty,
     images, refs, missing, importImages, insertCopies, resume, project:project.current, libraryError,
-    flush,
+    flush,moveLibrary,
     canUndo: history.current.past.length > 0, canRedo: history.current.future.length > 0,
     error, setError, notice, draftFailed:draftFailed || imageError }
 }

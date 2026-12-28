@@ -3,12 +3,26 @@ const path=require('node:path'),fs=require('node:fs/promises'),crypto=require('n
 const {atomicWrite}=require('./storage.cjs')
 const {createSlideFiles}=require('./slides.cjs')
 const {desktopUpdates}=require('./updates.cjs')
+const {createLibraryFolders}=require('./library.cjs')
 let main,closing=false,closeRequested=false,quitting=false
 // Deferring the window close for draft persistence also interrupts macOS Quit.
 app.on('before-quit',()=>{quitting=true})
 const cleanName=s=>String(s||'未命名文档').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,100)
 function register(channel,handler){ipcMain.handle(channel,async(event,...args)=>{if(!main || event.sender!==main.webContents || event.senderFrame!==main.webContents.mainFrame)throw new Error('非法调用来源');try{return await handler(...args)}catch(e){return {error:e.message||String(e)}}})}
 function setupIPC(){
+  const library=createLibraryFolders({
+    profile:app.getPath('userData'),
+    internal:path.join(app.getPath('sessionData'),'IndexedDB'),
+    choose:async()=>{
+      const choice=await dialog.showOpenDialog(main,{
+        title:'选择文稿库的存放位置',buttonLabel:'选择位置',
+        properties:['openDirectory','createDirectory'],
+      })
+      return choice.canceled ? null : choice.filePaths[0]
+    },
+    open:folder=>shell.openPath(folder),
+  })
+  for (const [name,fn] of Object.entries(library)) register('library:'+name,fn)
   const updates=desktopUpdates({
     app,net,
     send:state=>main?.webContents.send('updates:changed',state),
@@ -87,6 +101,13 @@ else {
     setupIPC()
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       {label:'Facet',submenu:[{role:'about'},{
+        label:'设置…',accelerator:'CmdOrCtrl+,',click:()=>{
+          showWindow()
+          const show=()=>main?.webContents.send('library:settings')
+          if (main.webContents.isLoading()) main.webContents.once('did-finish-load',show)
+          else show()
+        },
+      },{
         label:'检查更新…',click:()=>{
           showWindow()
           const check=()=>main?.webContents.send('updates:show')

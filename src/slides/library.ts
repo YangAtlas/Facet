@@ -74,17 +74,59 @@ async function read<T>(store:string,request:(table:IDBObjectStore)=>IDBRequest):
     req.onerror = ()=>reject(req.error)
   })
 }
-export const picturesFor = (id:string)=>read<Assets|undefined>('pictures',table=>table.get(id))
-export const entryFor = (id:string)=>read<DocumentEntry|undefined>('reports',table=>table.get(id))
+// Existing desktop installations stay in IndexedDB until the user explicitly
+// confirms a folder. Never fall back to a second library on an I/O error.
+let custom:Promise<boolean>|undefined
+async function diskStore() {
+  const library=globalThis.window?.facetDesktop?.library
+  if (!library) return
+  custom??=library.info().then(location=>location.custom).catch(e=>{custom=undefined;throw e})
+  if (await custom) return library
+}
+export async function picturesFor(id:string) {
+  const disk=await diskStore()
+  return disk?disk.read({kind:'pictures',id}):read<Assets|undefined>('pictures',table=>table.get(id))
+}
+export async function entryFor(id:string) {
+  const disk=await diskStore()
+  return disk?disk.read({kind:'entry',id}):read<DocumentEntry|undefined>('reports',table=>table.get(id))
+}
 export async function listReports() {
-  const entries = await read<DocumentEntry[]>('reports',table=>table.getAll())
+  const disk=await diskStore()
+  const entries = disk?await disk.read({kind:'list'}):await read<DocumentEntry[]>('reports',table=>table.getAll())
   return entries.map(describe).sort((a,b)=>b.updated-a.updated)
 }
 type Stored = {entry:DocumentEntry;pictures?:Assets}
+export type FolderEntry=Stored & {title:string}
+function folderEntry({entry,pictures}:Stored):FolderEntry {
+  const {id,source,updated,created,trashed,filename}=entry
+  return {title:describe(entry).title,entry:{id,source,updated,created,trashed,filename},pictures}
+}
+export async function copyLibrary(id:string,progress:(done:number,total:number)=>void) {
+  const library=window.facetDesktop!.library
+  const rows=await listReports()
+  progress(0,rows.length)
+  await library.begin({id,count:rows.length})
+  try {
+    for (const [i,entry] of rows.entries()) {
+      const pictures=await picturesFor(entry.id) || {}
+      await library.append({id,item:folderEntry({entry,pictures})})
+      progress(i+1,rows.length)
+    }
+    const location=await library.finish(id)
+    custom=Promise.resolve(true)
+    return location
+  } catch(e) {
+    await library.abort(id).catch(()=>{})
+    throw e
+  }
+}
 export function writeEntry(entry:DocumentEntry,pictures?:Assets) {
   return writeBatch([{entry,pictures}])
 }
 async function writeBatch(batch:Stored[]) {
+  const disk=await diskStore()
+  if (disk) return disk.write(batch.map(folderEntry))
   const db = await database()
   return new Promise<void>((resolve,reject)=>{
     const tx = db.transaction(batch.some(item=>item.pictures) ? ['reports','pictures'] : ['reports'],'readwrite')

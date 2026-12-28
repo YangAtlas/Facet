@@ -1,0 +1,25 @@
+.sd-status .sd-settings-button { font-size:12px; padding:4px 6px; }
+.sd-settings {
+  margin:auto; width:min(490px,94vw); padding:0; border:none; border-radius:13px;
+  color:var(--ink); box-shadow:0 22px 80px #14284138;
+}
+.sd-settings::backdrop { background:#14274559; backdrop-filter:blur(4px); }
+.sd-settings :is(header,footer,h3,[role=status]), .sd-store-path > div {
+  display:flex; align-items:center; gap:8px;
+}
+.sd-settings header { justify-content:space-between; padding:13px 18px 13px 24px; border-bottom:1px solid var(--line); }
+.sd-settings h2 { font-size:18px; }
+.sd-settings section { padding:21px 24px; }
+.sd-settings h3 { font-size:15px; }
+.sd-settings svg { color:var(--leaf); }
+.sd-settings .sd-accent svg { color:inherit; }
+.sd-app .sd-settings p { color:var(--sub); margin-top:10px; font-size:13px; line-height:1.7; overflow-wrap:anywhere; }
+.sd-store-path { background:#f3f6fb; border:1px solid #e2eaf4; border-radius:8px; padding:12px 14px; margin-top:14px; }
+.sd-store-path small { color:var(--sub); display:block; margin-bottom:4px; font-size:12px; }
+.sd-store-path code { user-select:text; font:13px/1.6 ui-monospace,monospace; overflow-wrap:anywhere; flex:1; }
+.sd-store-path button { padding:6px; }
+.sd-destination { background:#f0f7ff; border-color:#adc9ee; color:var(--leaf); }
+.sd-settings footer { justify-content:flex-end; gap:12px; padding:14px 24px; border-top:1px solid var(--line); }
+.sd-settings progress { width:100%; height:8px; margin-top:14px; accent-color:var(--leaf); }
+.sd-app .sd-settings [role=alert] { color:#933e18; }
+.sd-app .sd-settings [role=status], .sd-settings [role=status] svg { color:#14725f; }

@@ -1,6 +1,6 @@
-// Run after pnpm build. Only the native file pickers are replaced, and all paths are temporary.
+// Run after pnpm build. Use temporary paths and simulate the native file pickers and folder reveal.
 import { _electron as electron, expect } from '@playwright/test'
-import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile, rm, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import JSZip from 'jszip'
@@ -92,7 +92,60 @@ try {
   await click('打开 Markdown')
   await page.locator('.sd-thumbs > button').nth(1).click()
   await expect.poll(()=>page.locator('.sd-stage .sd-figure img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0)
-  console.log('Desktop Markdown + images, ZIP, PDFs, conflict protection and cross-report reuse passed.')
+  // Migrate a real v0.2.0 IndexedDB library, then restart the app without
+  // the original database to verify the filesystem is the active store.
+  const parent=await realpath(dir)
+  await app.evaluate(({dialog,shell},root)=>{
+    dialog.showOpenDialog=async()=>({canceled:false,filePaths:[root]})
+    shell.openPath=async folder=>{globalThis.revealed=folder;return ''}
+  },parent)
+  await click('设置')
+  const settings=page.getByRole('dialog',{name:'设置'})
+  await expect(settings).toContainText('IndexedDB')
+  await click('更改位置')
+  const root=path.join(parent,'Facet 文稿库')
+  await expect(settings).toContainText(root)
+  await click('取消')
+  await expect(settings.getByText('确认更改')).toHaveCount(0)
+  expect(await readFile(path.join(root,'.facet-library.json')).catch(()=>null)).toBeNull()
+  await click('更改位置')
+  await click('确认更改')
+  await expect(settings.getByRole('status')).toContainText('已启用新位置')
+  await click('打开文件夹')
+  await expect.poll(()=>app.evaluate(()=>globalThis.revealed)).toBe(root)
+  await click('关闭设置')
+  await page.getByLabel('幻灯片标题').fill('移库后更新的实验页')
+  const current=await page.evaluate(()=>JSON.parse(localStorage.getItem('facet-slides-v2')).project)
+  const catalog=async()=>JSON.parse(await readFile(path.join(root,'.facet-library.json'),'utf8'))
+  const records=(await catalog()).rows
+  expect(records.length).toBeGreaterThan(1)
+  const here=path.join(root,records.find(row=>row.id===current).folder)
+  await expect.poll(()=>readFile(path.join(here,'slides.md'),'utf8')).toContain('移库后更新的实验页')
+  expect(await readFile(path.join(here,relative))).toEqual(await readFile(logo))
+  expect(await saved()).toBe('external change')
+  await page.evaluate(()=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open('facet-reports',1)
+    req.onsuccess=()=>{
+      const tx=req.result.transaction(['reports','pictures'],'readwrite')
+      tx.objectStore('reports').clear()
+      tx.objectStore('pictures').clear()
+      tx.oncomplete=()=>{req.result.close();resolve()}
+      tx.onerror=reject
+    }
+  }))
+  await app.close()
+  app=await electron.launch({args:['--user-data-dir=' + path.join(dir,'profile'),'.'],env,timeout:20000})
+  const again=await app.firstWindow()
+  again.setDefaultTimeout(12000)
+  await expect(again.getByLabel('幻灯片标题')).toHaveValue('移库后更新的实验页')
+  await expect.poll(()=>again.locator('.sd-stage .sd-figure img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0)
+  await again.getByLabel('文稿库',{exact:true}).click()
+  await expect(again.locator('.sd-file')).toHaveCount(records.length)
+  await again.getByRole('button',{name:'文稿库位置'}).click()
+  await expect(again.getByLabel('当前文稿库路径')).toHaveText(root)
+  await again.getByLabel('关闭设置').click()
+  await again.getByLabel('关闭文稿库').click()
+  console.log('Desktop save, PDF, cross-report reuse, folder migration, restart and images passed.')
 } finally {
   await app?.close()
   await rm(dir, { recursive:true, force:true })
