@@ -16,36 +16,66 @@ jobs:
         include:
           - os: windows-latest
             platform: win
-            arch: x64
+          # Build both archives in one job so latest-mac.yml contains both CPUs.
           - os: macos-latest
             platform: mac
-            arch: arm64
-          - os: macos-latest
-            platform: mac
-            arch: x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - uses: pnpm/action-setup@v4
+      - name: Match the release tag to package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node -e "if (process.env.GITHUB_REF_NAME !== 'v' + require('./package.json').version) process.exit(1)"
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm exec playwright install chromium
       - run: pnpm test:e2e
       - run: pnpm build
-      - name: Package desktop app
-        run: pnpm exec electron-builder --${{ matrix.platform }} --${{ matrix.arch }} --publish never
+      - name: Package Windows installer and portable build
+        if: matrix.platform == 'win'
+        shell: bash
+        run: |
+          if [[ -z "$WIN_CSC_LINK" ]]; then unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD; fi
+          pnpm exec electron-builder --win --x64 --publish never
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      - name: Package macOS for Apple silicon and Intel
+        if: matrix.platform == 'mac'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [[ -z "$CSC_LINK" ]]; then
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
+          pnpm exec electron-builder --mac --arm64 --x64 --publish never
+          if [[ -n "$CSC_LINK" ]]; then
+            for app in release/mac*/Facet.app; do
+              codesign --verify --deep --strict "$app"
+              codesign -dv --verbose=2 "$app" 2>&1 | grep -q '^TeamIdentifier=[A-Z0-9]'
+            done
+          fi
+      - name: Verify updater files before publishing
+        run: node scripts/check-release.mjs ${{ matrix.platform }}
       - uses: actions/upload-artifact@v4
         with:
-          name: Facet-${{ matrix.platform }}-${{ matrix.arch }}
+          name: Facet-${{ matrix.platform }}
           path: |
             release/*.exe
             release/*.dmg
             release/*.zip
+            release/*.blockmap
+            release/latest*.yml
           if-no-files-found: error
 
   release:
@@ -56,12 +86,17 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           path: release
           merge-multiple: true
-      - name: Publish installers
+      - name: Publish installers with update manifests
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_TAG" release/* --verify-tag --title "Facet $RELEASE_TAG" --notes-file docs/release-notes.md
+        run: |
+          flags=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" release/* --verify-tag --title "Facet $RELEASE_TAG" --notes-file docs/release-notes.md "${flags[@]}"

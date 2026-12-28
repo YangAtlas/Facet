@@ -1,0 +1,20 @@
+.sd-updates { position:relative; }
+.sd-updates > button { font-size:12px; padding:4px 8px; }
+.sd-updates .sd-new-version { color:var(--leaf); background:var(--tint); }
+.sd-updates :is(aside,dialog) {
+  background:white; color:var(--ink); padding:18px 22px; border:1px solid var(--line); border-radius:12px;
+  font-size:13px; line-height:1.6; box-shadow:0 8px 36px #142a4a29; text-align:left;
+}
+.sd-updates aside { position:fixed; right:20px; bottom:45px; z-index:12; width:320px; }
+.sd-updates dialog { width:min(410px,94vw); margin:auto; }
+.sd-updates dialog::backdrop { background:#12274255; backdrop-filter:blur(3px); }
+.sd-updates :is(header,footer,aside > div) { display:flex; align-items:center; justify-content:space-between; }
+.sd-updates h2 { font-size:18px; }
+.sd-updates strong { display:flex; align-items:center; gap:6px; font-size:14px; }
+.sd-updates p { margin:6px 0; color:var(--sub); }
+.sd-updates section { margin:18px 0; padding:14px; background:#f4f7fc; border-radius:7px; }
+.sd-updates progress { display:block; width:100%; height:7px; accent-color:var(--leaf); margin:12px 0; }
+.sd-updates [role=alert] { color:#9b4215; }
+.sd-updates aside > div:last-child { margin-top:12px; }
+.sd-updates :is(aside,dialog) button:not(.sd-accent) { color:var(--leaf); padding:6px; }
+.sd-updates button:disabled { opacity:.55; }

@@ -1,8 +1,8 @@
 {
   "name": "facet",
-  "version": "0.1.3",
+  "version": "0.2.0-dev.7",
   "private": true,
-  "description": "A local, paginated research writing workspace",
+  "description": "A local Markdown slide editor and research presentation library",
   "author": "Facet",
   "license": "MIT",
   "type": "module",
@@ -12,28 +12,22 @@
     "desktop": "electron .",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run tests/model.test.ts tests/storage.test.ts",
+    "test": "vitest run tests/*.test.ts",
     "test:e2e": "playwright test",
-    "pack": "pnpm build && electron-builder --dir",
-    "dist:mac": "pnpm build && electron-builder --mac --arm64 --x64",
-    "dist:win": "pnpm build && electron-builder --win --x64"
+    "pack": "pnpm build && electron-builder --dir --publish never",
+    "dist:mac": "pnpm build && electron-builder --mac --arm64 --x64 --publish never",
+    "dist:win": "pnpm build && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^5.15.4",
-    "@tiptap/core": "^3.0.0",
-    "@tiptap/pm": "^3.0.0",
-    "@tiptap/react": "^3.0.0",
-    "@tiptap/starter-kit": "^3.0.0",
-    "@tiptap/extension-table": "^3.0.0",
-    "@tiptap/extension-task-list": "^3.0.0",
-    "@tiptap/extension-task-item": "^3.0.0",
-    "@tiptap/extension-text-style": "^3.0.0",
-    "@tiptap/extension-highlight": "^3.0.0",
+    "electron-updater": "6.8.11",
     "jszip": "^3.10.1",
     "katex": "^0.16.22",
     "lucide-react": "^0.468.0",
+    "marked": "^15.0.12",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "semver": "^7.8.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.55.0",
@@ -44,6 +38,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^40.0.0",
     "electron-builder": "^26.0.0",
+    "js-yaml": "4.3.2",
     "typescript": "^5.9.0",
     "vite": "^6.1.0",
     "vitest": "^3.0.0"
@@ -58,23 +53,6 @@
       "dist/**/*",
       "electron/**/*",
       "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "Tex-Template",
-        "to": "Tex-Template",
-        "filter": [
-          "guide.sty",
-          "LICENSE"
-        ]
-      }
-    ],
-    "fileAssociations": [
-      {
-        "ext": "facet",
-        "name": "Facet document",
-        "role": "Editor"
-      }
     ],
     "mac": {
       "icon": "build/icon.icns",
@@ -99,7 +77,17 @@
     "artifactName": "Facet-${version}-${os}-${arch}.${ext}",
     "portable": {
       "artifactName": "Facet-${version}-win-${arch}-portable.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "YangAtlas",
+      "repo": "Facet",
+      "channel": "latest"
     }
   },
-  "packageManager": "pnpm@11.19.0"
+  "packageManager": "pnpm@11.25.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YangAtlas/Facet.git"
+  }
 }

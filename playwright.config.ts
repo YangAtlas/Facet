@@ -6,7 +6,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:5173',
     viewport: {width: 1460, height: 1000},
-    launchOptions: {executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined},
+    launchOptions: {executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH || (!process.env.CI && process.platform==='darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined)},
     screenshot: 'only-on-failure',
   },
   reporter: 'list',
