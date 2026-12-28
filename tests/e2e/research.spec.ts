@@ -46,6 +46,33 @@ test('editable PowerPoint, high-resolution PNG and handouts follow page scope an
   await expect(notes.locator('.facet-page')).toHaveCount(1)
   await notes.close()
 })
+test('trend lines retain their theme colour in exported artwork',async({page})=>{
+  await page.goto('/')
+  const point=await page.locator('.sd-stage .sd-trend polyline').evaluate((line:SVGPolylineElement)=>{
+    const slide=line.closest('.sd-slide')!.getBoundingClientRect()
+    const a=line.points.getItem(0),b=line.points.getItem(1)
+    const mid=new DOMPoint((a.x+b.x)/2,(a.y+b.y)/2).matrixTransform(line.getScreenCTM()!)
+    return {x:(mid.x-slide.left)/slide.width,y:(mid.y-slide.top)/slide.height,color:getComputedStyle(line).stroke}
+  })
+  await click(page,'检查与导出')
+  await page.getByLabel('导出范围').selectOption('current')
+  const download=page.waitForEvent('download')
+  await click(page,'导出 PPTX')
+  const zip=await JSZip.loadAsync(await readFile(await (await download).path()))
+  const data=await zip.file('ppt/media/Slide-1-image-1.png')!.async('base64')
+  expect(await page.evaluate(async ({data,point})=>{
+    const image=new Image()
+    image.src='data:image/png;base64,'+data
+    await image.decode()
+    const ctx=document.createElement('canvas').getContext('2d')!
+    ctx.drawImage(image,5-point.x*image.width,5-point.y*image.height)
+    const pixels=ctx.getImageData(0,0,10,10).data
+    ctx.fillStyle=point.color
+    ctx.fillRect(0,0,1,1)
+    const [r,g,b]=ctx.getImageData(0,0,1,1).data
+    return pixels.some((v,i)=>i%4===0 && v===r && pixels[i+1]===g && pixels[i+2]===b)
+  },{data,point})).toBe(true)
+})
 test('new research grid keeps assets through edits, slide copy and native picture export',async({page},info)=>{
   await open(page,'## 六种实验条件\n')
   const picker=page.waitForEvent('filechooser')

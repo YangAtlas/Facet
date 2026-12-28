@@ -134,6 +134,15 @@ export async function exportVisual(deck:Deck,images:Assets,mode:'png'|'pptx',out
     for(const [n,sheet] of sheets.entries()) {
       progress(n+1)
       const article=sheet.querySelector<HTMLElement>('.sd-slide')!
+      // html-to-image deep-clones inline SVG, skipping computed styles on
+      // descendants. Resolve theme colours and labels on the export copy.
+      for (const item of article.querySelectorAll<SVGElement>('.sd-trend svg :is(polyline,circle,text)')) {
+        const style=getComputedStyle(item)
+        item.style.stroke=style.stroke
+        item.style.fill=style.fill
+        item.style.fontSize=style.fontSize
+        item.style.fontWeight=style.fontWeight
+      }
       if(mode==='pptx') {
         const slide=pptx.addSlide()
         await pageToPowerPoint(article,slide,ids,fonts)
