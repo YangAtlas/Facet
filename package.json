@@ -1,6 +1,6 @@
 {
   "name": "facet",
-  "version": "0.2.0-dev.7",
+  "version": "0.2.0",
   "private": true,
   "description": "A local Markdown slide editor and research presentation library",
   "author": "Facet",
@@ -12,7 +12,7 @@
     "desktop": "electron .",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run tests/*.test.ts",
+    "test": "vitest run tests --exclude \"tests/e2e/**\"",
     "test:e2e": "playwright test",
     "pack": "pnpm build && electron-builder --dir --publish never",
     "dist:mac": "pnpm build && electron-builder --mac --arm64 --x64 --publish never",

@@ -14,6 +14,12 @@ assert.equal(update.version,version)
 const targets=platform==='mac'
   ? ['arm64','x64'].map(arch=>'Facet-'+version+'-mac-'+arch+'.zip')
   : ['Facet-'+version+'-win-x64-setup.exe']
+const installers=platform==='mac'
+  ? targets.map(name=>name.replace(/\.zip$/,'.dmg'))
+  : ['Facet-'+version+'-win-x64-portable.exe']
+for (const name of installers) {
+  assert((await stat(join(dir,name))).size>0,'Empty installer '+name)
+}
 for (const name of targets) {
   const entry=update.files.find(f=>f.url===name)
   assert(entry,manifest+' is missing '+name)

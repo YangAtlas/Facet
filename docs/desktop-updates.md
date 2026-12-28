@@ -19,7 +19,7 @@ Facet 用 GitHub Releases 分发桌面版。检查时读取 YangAtlas/Facet 的�
 
 1. 修改 package.json 版本和 docs/release-notes.md。运行 pnpm test、pnpm test:e2e、pnpm build 和 node scripts/desktop-check.mjs。
 2. 手动运行 GitHub Actions 的 Build and release 可以仅构建并保留安装包。普通分支推送不会发布版本。
-3. 发布时推送与包版本一致的 v 开头的标签。例如包版本为 0.2.0 时使用 v0.2.0。带预发布后缀的标签会标为预发布，不向正式版用户推送。
+3. 发布时推送与包版本一致的标签，例如 `v0.2.0`。也可以将 main 的同一提交推送至 `release/v0.2.0` 分支。分支方式会在构建和校验全部成功后创建标签，已有标签不会被改写。两种方式任选其一。带预发布后缀的版本会标为预发布，不向正式版用户推送。
 4. Windows 和 macOS 两个任务分别生成安装包。Mac 的两个架构合并构建，避免相互覆盖清单。scripts/check-release.mjs 验证文件名、版本、字节数、SHA-512 和分块映射。两个任务通过后，工作流使用仓库自带的 GitHub 令牌发布安装包、更新清单及分块映射。
 5. 使用上一版安装程序和临时草稿验收提醒、推迟安装、更新重启、图片恢复及版本号。保留旧包供手动回退，避免用不同文件替换同一标签的发布内容。
 

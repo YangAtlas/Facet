@@ -3,6 +3,7 @@ name: Build and release
 on:
   push:
     tags: ['v*']
+    branches: ['release/v*']
   workflow_dispatch:
 
 permissions:
@@ -28,9 +29,9 @@ jobs:
         with:
           node-version: 24
       - uses: pnpm/action-setup@v4
-      - name: Match the release tag to package.json
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: node -e "if (process.env.GITHUB_REF_NAME !== 'v' + require('./package.json').version) process.exit(1)"
+      - name: Match release ref to package.json
+        if: github.event_name == 'push'
+        run: node -e "if (process.env.GITHUB_REF_NAME.replace(/^release[/]/,'') !== 'v' + require('./package.json').version) process.exit(1)"
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm exec playwright install chromium
@@ -42,6 +43,7 @@ jobs:
         run: |
           if [[ -z "$WIN_CSC_LINK" ]]; then unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD; fi
           pnpm exec electron-builder --win --x64 --publish never
+          if [[ -z "$WIN_CSC_LINK" ]]; then echo "Unsigned Windows build"; else echo "Windows signing configured"; fi
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
@@ -55,6 +57,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           if [[ -z "$CSC_LINK" ]]; then
+            echo "No Developer ID configured for macOS"
             unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
             export CSC_IDENTITY_AUTO_DISCOVERY=false
           fi
@@ -64,6 +67,7 @@ jobs:
               codesign --verify --deep --strict "$app"
               codesign -dv --verbose=2 "$app" 2>&1 | grep -q '^TeamIdentifier=[A-Z0-9]'
             done
+            echo "Verified macOS Developer ID signatures"
           fi
       - name: Verify updater files before publishing
         run: node scripts/check-release.mjs ${{ matrix.platform }}
@@ -80,7 +84,7 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -95,8 +99,19 @@ jobs:
       - name: Publish installers with update manifests
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
+          RELEASE_TAG="v$(node -p "require('./package.json').version")"
           flags=()
+          if [[ "$GITHUB_REF" == refs/heads/release/* ]]; then
+            test "$GITHUB_REF_NAME" = "release/$RELEASE_TAG"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+            test -z "$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG")"
+            flags+=(--target "$GITHUB_SHA")
+          else
+            test "$GITHUB_REF_NAME" = "$RELEASE_TAG"
+            flags+=(--verify-tag)
+          fi
           if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$RELEASE_TAG" release/* --verify-tag --title "Facet $RELEASE_TAG" --notes-file docs/release-notes.md "${flags[@]}"
+          gh release create "$RELEASE_TAG" release/* --title "Facet $RELEASE_TAG" --notes-file docs/release-notes.md "${flags[@]}"
+          gh release view "$RELEASE_TAG" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'

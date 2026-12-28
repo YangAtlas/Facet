@@ -4,9 +4,9 @@ One source, many facets.
 
 Facet 是一款本地优先的学术演示编辑器。以 16:9 幻灯片为单位，手写每页的观点和证据，用 Markdown 保存。文稿库按课题整理从读论文到成果汇报的全过程。
 
-## 试用 v0.2 开发版
+## 开始使用 v0.2.0
 
-1. 在项目根目录执行 `pnpm install` 和 `pnpm dev`，访问 [本地编辑器](http://127.0.0.1:5173/)。首次打开会显示一份使用模拟数据的四页示例。
+1. 从 [GitHub Releases](https://github.com/YangAtlas/Facet/releases/tag/v0.2.0) 下载并安装 Facet。首次打开会显示一份使用模拟数据的四页示例。
 2. 点击顶部「新建演示」，或在右侧「版式」里点「从模板新建」，选择一套带封面的整场提纲。修改封面标题会同步更新文稿名。也可从空白页开始，或打开学术示例。切到「大纲」，每页一行。直接改章节和标题，拖动左侧页码调整顺序，点右侧箭头回到画布。
 3. 回到「画布」，从「版式」选择封面、图文、对照、流程、公式推导、实验分析或总结等单页模板。空页保留已写的标题，有正文时会在后面插入新页。常用页面可以「存为单页模板」，供本机复用。单页模板只保存版式和内容。要连图片一起复制，请用「复用页面」。
 4. 点击组件编辑图注、表格单元格、流程步骤、趋势图数据或 LaTeX 公式。用「主题」设置汇报人、单位和日期，默认使用学术蓝，也可选浙大蓝或青绿。
@@ -78,12 +78,13 @@ Facet 是一款本地优先的学术演示编辑器。以 16:9 幻灯片为单�
 
 ## 下载与安装
 
-已发布版本可从 [Releases](https://github.com/YangAtlas/Facet/releases) 下载。当前分支为 v0.2 开发版，旧版用户首次升级需要手动安装支持更新的版本。继续使用旧 .facet 文件时请保留 [v0.1.3](https://github.com/YangAtlas/Facet/releases/tag/v0.1.3)。
+已发布版本可从 [Releases](https://github.com/YangAtlas/Facet/releases) 下载。v0.1 用户首次升级需要手动安装 v0.2.0。继续使用旧 .facet 文件时请保留 [v0.1.3](https://github.com/YangAtlas/Facet/releases/tag/v0.1.3)。
 
-- Apple 芯片 Mac　`Facet-*-mac-arm64.dmg`
-- Intel Mac　`Facet-*-mac-x64.dmg`
-- Windows x64 安装版　`Facet-*-win-x64-setup.exe`
-- Windows x64 便携版　`Facet-*-win-x64-portable.exe`
+| 平台 | 下载 v0.2.0 |
+| --- | --- |
+| Windows x64 | [安装版](https://github.com/YangAtlas/Facet/releases/download/v0.2.0/Facet-0.2.0-win-x64-setup.exe) · [便携版](https://github.com/YangAtlas/Facet/releases/download/v0.2.0/Facet-0.2.0-win-x64-portable.exe) |
+| Apple 芯片 Mac | [arm64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.2.0/Facet-0.2.0-mac-arm64.dmg) |
+| Intel Mac | [x64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.2.0/Facet-0.2.0-mac-x64.dmg) |
 
 ### 版本更新
 
@@ -125,7 +126,7 @@ pnpm dist:mac
 pnpm dist:win
 ```
 
-安装包生成在 `release/`。推送代码不会发布安装包。发布时的标签规则、签名和清单验证见 [桌面发布指南](docs/desktop-updates.md)。
+安装包生成在 `release/`。日常推送到 main 不会发布安装包。发布时的标签规则、签名和清单验证见 [桌面发布指南](docs/desktop-updates.md)。
 
 ## 许可证
 
