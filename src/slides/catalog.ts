@@ -1,3 +1,4 @@
+import {readGrid, gallery} from './results'
 import {
   AlignLeft, BookMarked, ChartLine, Columns2, Heading, List, Quote, Sigma, Table2,
   CodeXml, Workflow, BookOpenCheck, Lightbulb, PanelsTopLeft, TextSearch, FlaskConical,
@@ -15,7 +16,7 @@ export const labels:Record<string,string[]> = {
   toc:['目录标题'],
   card:['卡片标题','卡片内容','卡片颜色','卡片图标'],
   icons:['图标条目'],
-  gallery:['子图一','子图二','子图三','子图四'],
+  gallery:['子图一','子图二','子图三','子图四','子图五','子图六'],
   trend:['趋势图数据'],
   summary:['第一栏','第二栏','第三栏'],
   research:['研究问题','解决思路','检验条件'],
@@ -37,7 +38,13 @@ export function directive(raw:string) {
   const kind = match[1], parts = match[3].split(divider)
   if (match[2] && kind!=='columns') return
   const ratio = Math.min(75,Math.max(25,Number(match[2] || 50)))
-  if (kind==='gallery' && parts.length>=2 && parts.length<=4) return {kind,parts,labels:labels[kind].slice(0,parts.length),ratio}
+  if (kind==='gallery' && parts.length>=2 && parts.length<=6) {
+    const mark=/^<!-- facet-grid: (.+) -->\n/.exec(parts[0])
+    const grid=mark?readGrid(mark[1]):undefined
+    if (mark && !grid) return
+    if (mark) parts[0]=parts[0].slice(mark[0].length)
+    return {kind,parts,labels:labels[kind].slice(0,parts.length),ratio,grid}
+  }
   if (parts.length !== labels[kind].length) return
   return {kind,parts,labels:labels[kind],ratio}
 }
@@ -60,7 +67,7 @@ const writingItems = [
   {label:'待办清单',icon:ListChecks,value:'- [x] 确认实验设置\n- [ ] 复核实验结果', aliases:'任务 复选框 todo checklist'},
 ]
 const figureItems = [
-  {label:'子图排列',icon:GalleryHorizontal,value:group('gallery','','',''), aliases:'多图 图片 并排 对照 组图 gallery'},
+  {label:'子图排列',icon:GalleryHorizontal,value:gallery(['','',''],{numbered:true}), aliases:'多图 图片 并排 对照 组图 gallery'},
   {label:'三线表', icon:Table2, value:table, aliases:'表格 数据 table'},
   {label:'趋势图', icon:ChartLine, value:trend, aliases:'图表 折线图 曲线 数据 chart plot'},
   {label:'公式', icon:Sigma, value:'$$\nE = mc^2\n$$', aliases:'数学 方程 latex katex math'},
@@ -120,7 +127,7 @@ const usage:Record<string,string>={
   公式讲解:'把公式与符号说明并排展示',
   实验分析:'把实验数据表和结果解释并排展示',
   双栏对比:'用左右两栏文字比较两种方案',
-  子图排列:'排列两到四幅图片，分别填写图注',
+  子图排列:'排列两到六幅图片，统一裁剪和编号',
 }
 export function componentHint(item:InsertItem) {
   if ('symbol' in item) return item.label+' · 可编辑标题、正文、颜色和图标'

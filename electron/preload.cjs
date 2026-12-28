@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('facetDesktop',{
   },
   openSlides:call('slides:open'),releaseSlides:call('slides:release'),saveSlides:call('slides:save'),slideImages:call('slides:images'),
   exportCollection:call('slides:collection'),
-  exportPDF:call('export:pdf'),openExternal:call('link:open'),
+  exportFile:call('export:file'),exportPDF:call('export:pdf'),openExternal:call('link:open'),
   onClose:callback=>{const handler=()=>callback();ipcRenderer.on('app:closing',handler);return()=>ipcRenderer.removeListener('app:closing',handler)},
   closeReady:()=>ipcRenderer.send('app:close-ready'),cancelClose:()=>ipcRenderer.send('app:close-cancel'),
 })

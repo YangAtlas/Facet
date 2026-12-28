@@ -1,3 +1,7 @@
+import {ExportDialog} from './ExportDialog'
+import {Citations} from './Citations'
+import {withDefaultStyle} from './ThemeSettings'
+import {gallery} from './results'
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import {
   AlertTriangle, ArrowDown, ArrowUp, BookOpen, Check, EyeOff, LayoutGrid,
@@ -18,7 +22,7 @@ import { Inspector, type PickImage } from './Inspector'
 import { Panels, ThemeDialog } from './Panels'
 import { applyLayout, directive, group, type Layout } from './catalog'
 import { figureLink } from './assets'
-import { MultiPanel, useSelection } from './Selection'
+import { LayerTools, MultiPanel, useSelection } from './Selection'
 import { Slide } from './Slide'
 import { Sorter } from './Sorter'
 import { Presentation, presenterWindow } from './Presentation'
@@ -37,6 +41,7 @@ import './outline.css'
 import './reuse.css'
 import './arrange.css'
 import './presentation.css'
+import './research.css'
 
 const views = [
   { name:'画布', icon:Monitor }, { name:'大纲', icon:ListTree }, { name:'浏览', icon:LayoutGrid }, { name:'源码', icon:Code2 },
@@ -54,14 +59,29 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
   const [clip,setClip]=useState<Clip>()
   const [menu,setMenu]=useState<{x:number;y:number}>()
   const [playing, setPlaying] = useState<{speaker?:Window|null}>()
+  const [output,setOutput]=useState(false)
   const [exporting, setExporting] = useState(false)
+  const [zoom,setZoom]=useState(0)
   const [overflow, setOverflow] = useState(false)
   const shelfPosition = useRef(0)
   const dialog = useRef<HTMLDialogElement>(null)
   const theme = useRef<HTMLDialogElement>(null)
   const [themeOpen,setThemeOpen] = useState(false)
+  const [citing,setCiting]=useState(false)
   const [library,setLibrary] = useState(false)
   const [settings,setSettings] = useState(false)
+  useEffect(()=>{
+    const host=selected.stage.current
+    if(!host) return
+    function wheel(e:WheelEvent) {
+      if(!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      const width=host!.querySelector('.sd-screen')!.getBoundingClientRect().width
+      setZoom(Math.max(25,Math.min(250,Math.round(width/12)-Math.sign(e.deltaY)*5)))
+    }
+    host.addEventListener('wheel',wheel,{passive:false})
+    return ()=>host.removeEventListener('wheel',wheel)
+  },[doc.project,view,playing])
   useEffect(()=>window.facetDesktop?.library?.onShow(()=>{
     if (!doc.busy && !playing && !document.querySelector('dialog[open]')) setSettings(true)
   }),[doc.busy,playing])
@@ -151,7 +171,8 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
         if (links.length && !parts[i].trim()) parts[i] = links.shift()!
       }
       if (links.length !== keys.length) {
-        const value = formatBlock(normalizeEol(group(active.kind,...parts),eol),scaled,eol)
+        if (active.kind==='gallery') parts.push(...links.splice(0,6-parts.length))
+        const value = formatBlock(normalizeEol(active.kind==='gallery'?gallery(parts,active.grid):group(active.kind,...parts),eol),scaled,eol)
         next.source = patch(source,target,value)
         if (!links.length) {
           change(next)
@@ -163,8 +184,9 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
       add(links[0])
       return
     }
-    for (let i=0;i<links.length;i+=2) {
-      const body = links[i+1] ? group('pair',links[i],links[i+1]) : links[i]
+    while (links.length) {
+      const batch=links.splice(0,links.length===7?5:6)
+      const body = batch.length>2 ? gallery(batch,{numbered:true}) : batch.length===2 ? group('pair',...batch) : batch[0]
       next = applyLayout(parseDeck(next.source),next.index,{name:'插图',title:'实验结果',body})
     }
     change(next)
@@ -253,7 +275,7 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
   }
   async function create(source: string) {
     if (!dialog.current?.open) return
-    await doc.create(newTopic.trim()?setMeta(parseDeck(source),'topic',newTopic.trim()):source)
+    await doc.create(withDefaultStyle(newTopic.trim()?setMeta(parseDeck(source),'topic',newTopic.trim()):source))
     dialog.current?.close()
   }
   function showMenu(event:MouseEvent,i=index) {
@@ -433,6 +455,7 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
         <button title="保存 Markdown" disabled={doc.busy} onClick={() => void doc.save()}><Save size={16}/>保存</button>
         {window.facetDesktop && <button aria-label="另存为" title="另存为" disabled={doc.busy} onClick={() => void doc.save(true)}><SaveAll size={16}/></button>}
         <button title="导出 PDF" aria-label="导出 PDF" disabled={exporting} onClick={() => void print()}><Download size={16}/>PDF</button>
+        <button className="sd-output" aria-label="检查与导出" title="检查与导出 · PPTX / PDF / PNG / 讲义" disabled={exporting || doc.busy} onClick={()=>setOutput(true)}>检查与导出</button>
         <button className="sd-accent" onClick={()=>present()}><Play size={14} fill="currentColor"/>放映</button>
       </div>
     </header>
@@ -479,12 +502,12 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
             <button disabled={!!issue} onClick={()=>{setEditing(undefined);setThemeOpen(true);theme.current?.showModal()}}><Palette/>主题</button></div>}
           {view === '源码' && <span>Markdown · UTF-8 · 用独立的 --- 行分隔页面</span>}
         </div>
-        {view === '画布' && <div ref={selected.stage} className={'sd-stage'+(selected.brush?' sd-painting':'')} onContextMenu={e=>showMenu(e)}
+        {view === '画布' && <div ref={selected.stage} className={'sd-stage'+(zoom?' sd-magnified':'')+(selected.brush?' sd-painting':'')} onContextMenu={e=>showMenu(e)}
           onClick={e=>{
             if ((e.target as Element).closest('.sd-block, .sd-selection-box, button, input, textarea, a')) return
             setEditing(undefined)
           }}>
-          <div className="sd-screen"><Slide deck={deck} images={doc.images} index={index} editing={editing} onJump={select} onOverflow={setOverflow}
+          <div className="sd-screen" style={zoom?{width:zoom*12}:undefined}><Slide deck={deck} images={doc.images} index={index} editing={editing} onJump={select} onOverflow={setOverflow}
             selected={selected.ids} onTransform={issue?undefined:selected.move}
             onResize={issue ? undefined : resize} onHeading={heading} onEdit={(range,event) => range ? selected.selectBlock(range,event) : add('在这里写下你的观点。')}/></div>
           {selected.brush && <div className="sd-paint-hint">点击目标组件应用格式 · Esc 取消</div>}
@@ -511,7 +534,7 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
       </main>
       {view === '画布' && <aside className="sd-right">
         {selected.ids.length>1 ? <MultiPanel selected={selected} copy={()=>copy(editingIndex)} duplicate={duplicate} close={()=>setEditing(undefined)}/> :
-          editing ? <Inspector layout={selected.layout} source={source} editing={editing} key={editing.start} onChange={edit} focusField={doc.editor.focusField} copy={()=>copy(editingIndex)} images={doc.images} pick={pick}
+          editing ? <Inspector layerTools={<LayerTools selected={selected}/>} layout={selected.layout} source={source} editing={editing} key={editing.start} onChange={edit} focusField={doc.editor.focusField} copy={()=>copy(editingIndex)} images={doc.images} pick={pick}
           first={editingIndex <= 0} last={editingIndex < 0 || editingIndex >= page.blocks.length - 1}
           row={row} addRight={addRight} splitRow={splitRow} remove={remove} index={editingIndex}
           onResize={(changes,key)=>resize(editing,changes,key && key+editing.start)} move={moveBlock} onDone={() => setEditing(undefined)}/> :
@@ -524,8 +547,13 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
       <button className="sd-category" disabled={doc.busy} onClick={()=>showLibrary(deck.meta.topic.trim())}><FolderOpen size={14}/>{deck.meta.topic||'未归档'} / {labelFor(folderOf(deck.meta.category),labels)}</button>
       <span role="status"><Check size={13}/>{doc.notice || (doc.draftFailed || doc.libraryError ? '本机草稿不可用' :
         doc.dirty ? '本机文稿 · 未保存到文件' : doc.file.name || (source === sample ? '示例演示 · 模拟数据' : '本机文稿'))}</span>
-      <button className="sd-settings-button" disabled={doc.busy} title="设置" onClick={()=>setSettings(true)}><SettingsIcon size={14}/>设置</button>
+      <button disabled={doc.busy || !!issue} onClick={()=>{setEditing(undefined);setCiting(true)}}><BookOpen size={14}/>文献库</button>
+      <button className="sd-settings-button"  disabled={doc.busy} title="设置" onClick={()=>setSettings(true)}><SettingsIcon size={14}/>设置</button>
       {window.facetDesktop?.updates && <Updates doc={doc}/>}
+      {view==='画布' && <select className="sd-zoom" aria-label="画布缩放" value={zoom} onChange={e=>setZoom(+e.target.value)}>
+        <option value={0}>适应窗口</option>
+        {[...new Set([50,75,100,125,150,200,250,...(zoom?[zoom]:[])])].sort((a,b)=>a-b).map(n=><option value={n} key={n}>{n}%</option>)}
+      </select>}
       <span>第 {index+1} / {pages.length} 页</span><span>16:9</span>
     </footer>
     <dialog className="sd-dialog sd-theme-dialog" ref={theme} onClose={()=>setThemeOpen(false)}>
@@ -533,6 +561,9 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
     </dialog>
     {reuse && <ReuseDialog doc={doc} labels={labels} close={()=>setReuse(false)}
       library={()=>{setReuse(false);showLibrary()}}/>}
+    {output && <ExportDialog deck={deck} index={index} images={doc.images} selected={selected.pages}
+      edit={i=>{select(i);setView('画布');setOutput(false)}} close={()=>setOutput(false)}/>}
+    {citing && <Citations deck={deck} index={index} change={change} close={()=>setCiting(false)}/>}
     {settings && <Settings doc={doc} close={()=>setSettings(false)}/>}
     {library && <Library doc={doc} labels={labels} initialTopic={initialTopic} settings={()=>setSettings(true)} updateLabels={setLabels} close={()=>setLibrary(false)}
       editing={()=>setLibrary(false)}

@@ -21,6 +21,8 @@ export function position(x:number,y:number,width:number):Position {
 export type BlockStyle = {
   free?:Position
   group?:string
+  z?:number
+  locked?:boolean
   percent:number
   align?:'left'|'center'|'right'
   width?:number
@@ -33,7 +35,7 @@ export const widthOf = (style:BlockStyle) => style.free ? Math.round(style.free.
 export const alignmentOf = (style:BlockStyle) => style.align ?? (style.width===undefined && style.percent<100?'center':'left')
 export const originalSize = {percent:100, width:undefined, height:undefined}
 
-const layoutMark = /\r?\n<!-- facet-layout:((?: (?:align=(?:left|center|right)|(?:width|height|split)=\d{1,3}|(?:x|y|w)=\d{1,4}|group=[a-z0-9-]{1,40}))+?) -->$/
+const layoutMark = /\r?\n<!-- facet-layout:((?: (?:align=(?:left|center|right)|(?:width|height|split)=\d{1,3}|(?:x|y|w|z)=\d{1,5}|locked=1|group=[a-z0-9-]{1,40}))+?) -->$/
 export function scaledBlock(raw:string):StyledBlock {
   const layout = layoutMark.exec(raw)
   const style:BlockStyle = {percent:100}
@@ -45,6 +47,8 @@ export function scaledBlock(raw:string):StyledBlock {
     if (props.split) style.split=clamp(+props.split,minColumn,100-minColumn)
     if (props.x && props.y && props.w) {
       style.free=position(+props.x,+props.y,+props.w)
+      if (props.z) style.z=clamp(+props.z,1,99999)
+      if (props.locked) style.locked=true
       if (props.group) style.group=props.group
     }
     raw=raw.slice(0,layout.index)
@@ -71,6 +75,8 @@ export function formatBlock(body:string,style:BlockStyle,eol:string) {
   if (style.free) {
     const {x,y,w}=position(style.free.x,style.free.y,style.free.w)
     fields.push('x='+x,'y='+y,'w='+w)
+    if (style.z) fields.push('z='+clamp(style.z,1,99999))
+    if (style.locked) fields.push('locked=1')
     if (style.group) fields.push('group='+style.group)
   }
   return fields.length ? text+eol+'<!-- facet-layout: '+fields.join(' ')+' -->' : text

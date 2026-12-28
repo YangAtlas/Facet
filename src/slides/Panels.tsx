@@ -1,3 +1,4 @@
+import {ThemeSettings} from './ThemeSettings'
 import { useState, type RefObject } from 'react'
 import { ArchiveRestore, ChevronRight, FilePlus2, ImagePlus, Layers, X, BookmarkPlus, Trash2 } from 'lucide-react'
 import { layouts, type Layout } from './catalog'
@@ -142,6 +143,7 @@ export function ThemeDialog({deck,images,onChange,close}:{deck:Deck;images:Asset
         <label key={key}>{label}<input value={deck.meta[key]} onChange={e=>field(key,e.target.value)}/></label>
       )}
     </div>
+    <ThemeSettings deck={deck} change={onChange}/>
     <button className="sd-accent" onClick={close}>完成设置</button>
   </>
 }

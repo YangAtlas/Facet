@@ -1,3 +1,4 @@
+import {typography} from './ThemeSettings'
 import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { Plus } from 'lucide-react'
 import { ImageContext } from './Content'
@@ -32,6 +33,7 @@ type Props = {
 export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onResize, onOverflow,onJump,step,onSteps,print,selected=[],onTransform}: Props) {
   const page = deck.pages[index]
   const {meta} = deck
+  const {css,s}=typography(deck)
   const flow=pageFlow(deck,page)
   const cover = page.blocks.some(b => slice(deck.source,b).startsWith('::: cover'))
   const chapters = chaptersOf(deck)
@@ -67,8 +69,8 @@ export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onR
   return <NavigationContext.Provider value={{deck,index,chapters,jump:onJump,print}}>
     <ImageContext.Provider value={images}><div className="sd-frame" ref={host}>
     <article data-theme={meta.theme} className={'sd-slide' + (onEdit ? ' sd-editable' : '') + (cover ? ' sd-cover' : '')}
-      style={{transform: 'scale(' + scale + ')'}}>
-      <ChapterBar key={"nav-"+index} onChange={onHeading && (value=>onHeading("chapter",value))}/>
+      style={{...css,transform: 'scale(' + scale + ')'}}>
+      {s.nav?<ChapterBar key={"nav-"+index} onChange={onHeading && (value=>onHeading("chapter",value))}/>:<div className="sd-page-top"/>}
       <div className="sd-surface" ref={surface} key={index} {...gestures}>
         <div>
           <div className="sd-heading">
@@ -78,7 +80,7 @@ export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onR
               e.preventDefault()
               onEdit?.(page.blocks[0])
             } }} /> : <h2>{title}</h2>}
-          {meta.theme === 'zju' && <img className="sd-emblem" src={logo} alt="浙江大学"/>}
+          {meta.theme === 'zju' && s.logo && <img className="sd-emblem" src={logo} alt="浙江大学"/>}
           </div>
           <div className="sd-blocks">
             {flow.rows.map(row=><Row key={row.start} row={row} blocks={flow.blocks} spans={page.blocks}
@@ -88,14 +90,16 @@ export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onR
               <Plus size={28}/> 点击输入正文
             </button>}
           </div>
+          {!!page.options?.citations?.length && <div className="sd-citation">{page.options.citations.map(c=>c.short).join('　·　')}</div>}
         </div>
+          {onTransform && <aside className="sd-guides" aria-hidden="true"><i/><i/><output/></aside>}
         {onTransform && selected.length>1 && selected.every(i=>flow.blocks[i]?.free) &&
           <SelectionBox surface={surface} selected={selected} blocks={flow.blocks}/>}
       </div>
       <div className="sd-page-footer">
-        <span>{meta.author || deck.title}</span>
-        {meta.author && <span>{deck.title}</span>}
-        <span>{number(index + 1)} / {number(deck.pages.length)}</span>
+        <span>{s.author && meta.author || deck.title}</span>
+        {s.author && meta.author && <span>{deck.title}</span>}
+        <span hidden={!s.number}>{number(index + 1)} / {number(deck.pages.length)}</span>
       </div>
     </article>
   </div></ImageContext.Provider></NavigationContext.Provider>
@@ -111,10 +115,11 @@ function Row({row:{start,split},blocks,spans,editing,onEdit,onResize,selected=[]
     const span=spans[i]
     const free=blocks[i].free
     return <div className={'sd-block-slot'+(free?' sd-floating':'')}
-      style={free?{left:free.x,top:free.y,width:free.w}:undefined}>
+      style={free?{left:free.x,top:free.y,width:free.w,zIndex:blocks[i].z}:undefined}>
+      {onEdit && blocks[i].locked && <span className="sd-pin">已锁定</span>}
       <Block block={blocks[i]} number={i+1}
         selected={selected.includes(i) || (editing && span.start>=editing.start && span.start<editing.end)}
-        edit={onEdit && (e=>onEdit(span,e))} resize={onResize && !blocks[i].group && !(selected.length>1 && selected.includes(i)) ? (changes=>onResize(span,changes)):undefined}/>
+        edit={onEdit && (e=>onEdit(span,e))} resize={onResize && !blocks[i].locked && !blocks[i].group && !(selected.length>1 && selected.includes(i)) ? (changes=>onResize(span,changes)):undefined}/>
     </div>
   }
   function move(e:PointerEvent<HTMLButtonElement>,commit=false) {

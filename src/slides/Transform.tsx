@@ -1,10 +1,11 @@
+import {snap} from './alignment'
 import {useEffect,useRef,useState,type PointerEvent,type RefObject} from 'react'
 import {MoveDiagonal2} from 'lucide-react'
 import {bounds,distance,measure,members,scaleFactor,type Boxes,type Geometry} from './arrange'
 import {surfaceWidth,type StyledBlock} from './scale'
 
 export type Transform=(sizes:Boxes,dx:number,dy:number,factor:number)=>void
-type Gesture={pointer:number;x:number;y:number;unit:number;sizes:Boxes;scale:boolean;moving:boolean}
+type Gesture={pointer:number;x:number;y:number;unit:number;sizes:Boxes;peers:Boxes;margin:number;scale:boolean;moving:boolean}
 type Surface=RefObject<HTMLDivElement|null>
 
 // Preview only the rendered slots. A pointer gesture commits one Markdown edit.
@@ -20,9 +21,11 @@ export function useTransform(surface:Surface,blocks:StyledBlock[],selected:numbe
     const i=Number(el.closest<HTMLElement>('[data-block-index]')?.dataset.blockIndex)
     if (!scale && !blocks[i]?.free) return
     const ids=scale || (selected.includes(i) && selected.every(id=>blocks[id]?.free)) ? selected : members(blocks,i)
+    if (ids.some(id=>blocks[id].locked)) return
     const host=surface.current!
     const unit=host.getBoundingClientRect().width/surfaceWidth
-    gesture.current={x:e.clientX,y:e.clientY,pointer:e.pointerId,unit,sizes:measure(host,ids),scale,moving:false}
+    gesture.current={x:e.clientX,y:e.clientY,pointer:e.pointerId,unit,sizes:measure(host,ids),
+      peers:measure(host,blocks.flatMap((_,id)=>ids.includes(id)?[]:[id])),margin:parseFloat(getComputedStyle(host).paddingLeft),scale,moving:false}
     e.preventDefault()
     // Keep the click target for normal clicks, but capture the full drag path.
     const target=scale?el.closest('.sd-group-resize')!:el.closest('.sd-block-body')!
@@ -40,7 +43,15 @@ export function useTransform(surface:Surface,blocks:StyledBlock[],selected:numbe
     start.moving=true
     const {sizes,scale}=start
     const {x,y,w,h}=bounds(sizes)
-    const delta=scale?{dx:0,dy:0}:distance(sizes,dx,dy)
+    const snapped=scale || e.altKey?undefined:snap(sizes,start.peers,dx,dy,start.margin)
+    const delta=scale?{dx:0,dy:0}:snapped??distance(sizes,dx,dy)
+    const guides=surface.current!.querySelector<HTMLElement>('.sd-guides')!
+    const [vx,hy,out]=Array.from(guides.children) as HTMLElement[]
+    vx.style.left=(snapped?.x?.line??-10)+'px'
+    hy.style.top=(snapped?.y?.line??-10)+'px'
+    const gap=snapped?.x?.gap??snapped?.y?.gap
+    out.textContent=gap!==undefined?'等间距 '+Math.round(gap)+' px':''
+    guides.hidden=false
     const factor=scale?scaleFactor(sizes,blocks,1+(dx*w+dy*h)/(w*w+h*h)):1
     const host=surface.current!
     function preview(el:HTMLElement,box:Geometry) {
@@ -62,6 +73,8 @@ export function useTransform(surface:Surface,blocks:StyledBlock[],selected:numbe
   function cancel() {
     if (!gesture.current) return
     gesture.current=undefined
+    const guides=surface.current?.querySelector<HTMLElement>('.sd-guides')
+    if(guides) guides.hidden=true
     surface.current?.querySelectorAll<HTMLElement>('.sd-floating,.sd-selection-box').forEach(el=>el.style.removeProperty('transform'))
   }
   return {onPointerDownCapture:begin,onPointerMove:(e:PointerEvent<HTMLDivElement>)=>move(e),
@@ -82,6 +95,6 @@ export function SelectionBox({surface,selected,blocks}:{surface:Surface;selected
   },[selected,blocks,surface])
   if (!box) return null
   return <div className="sd-selection-box" style={{left:box.x,top:box.y,width:box.w,height:box.h}}>
-    <button type="button" className="sd-group-resize" title="拖动缩放所选组件" aria-label="缩放所选组件"><MoveDiagonal2 size={17}/></button>
+    {!selected.some(i=>blocks[i].locked) && <button type="button" className="sd-group-resize" title="拖动缩放所选组件" aria-label="缩放所选组件"><MoveDiagonal2 size={17}/></button>}
   </div>
 }

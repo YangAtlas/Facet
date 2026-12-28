@@ -1,8 +1,8 @@
 # Facet 项目指南
 
-Facet v0.2 的主线是本地优先、基于 Markdown 的可视化学术演示编辑器。学生决定每页讲什么、用哪些证据以及何时翻页。工具负责排版，帮助学生从整场汇报的视角检查论证。当前开发进度和各阶段验收条件见 [v0.2 重构计划](docs/v0.2-plan.md)。
+Facet v0.3 的主线是本地优先、基于 Markdown 的可视化学术演示编辑器。学生决定每页讲什么、用哪些证据以及何时翻页。工具负责排版，帮助学生从整场汇报的视角检查论证。当前开发进度和各阶段验收条件见 [v0.2 重构计划](docs/v0.2-plan.md)。
 
-## v0.2 的设计约定
+## v0.3 的设计约定
 
 - 以独立的 16:9 幻灯片为基本编辑单位。新建、复制、移动、删除和拆页由用户控制。溢出时指出问题，保留原文与页数。不要把旧版按三级标题分帧和自动续页的规则带入新编辑器。
 - 默认源文件为 UTF-8 Markdown，资源优先使用相对路径。文件头描述演示文稿，独立的 `---` 行分隔页面，`#` 表示章节，`##` 表示页标题，数学公式采用 LaTeX 语法。代码、公式和指令块内的分隔符属于正文。LaTeX Beamer 是计划中的专业导出格式。
@@ -15,8 +15,16 @@ Facet v0.2 的主线是本地优先、基于 Markdown 的可视化学术演示�
 - 自 v0.2.0-dev.3 起仅维护幻灯片。连续文档编辑器、自动分页和 `.facet` 读写已移除。不得删除或改写用户原件，旧归档需用旧版打开。桌面文件写入复用原子替换、冲突检测与备份机制。
 
 - 浏览视图由 `Sorter.tsx`、`chapters.ts` 管理。整章移动、复制及删除页面要保留其余页的章节归属。大纲继续使用精简文字视图。
-- `markdown.ts` 在页首解析可选的 `facet-slide` JSON 注释。备注不得出现在观众画面、缩略图或 PDF 中。PDF 保留全部步骤、备用页和原页码。
+- `markdown.ts` 在页首解析可选的 `facet-slide` JSON 注释。备注不得出现在观众画面、缩略图或普通 PDF 中。只有演讲讲义和明确勾选备注的 PPTX 可携带备注。快捷 PDF 保留全部步骤、备用页和原页码。
 - `Presentation.tsx` 控制放映、备用页返回、局部放大、激光笔和独立演讲者窗口。`progress.ts` 只在放映时应用逐步显示，保持组件原位。桌面仅允许指定名称的本地空白窗口，保留 IPC 主窗口校验。回归见 `tests/presentation.test.ts`、`tests/e2e/presentation.spec.ts` 和桌面验证脚本。
+
+## v0.3 科研汇报约定
+
+- `results.ts`、`Inspector.tsx`、`Content.tsx` 共用表格与子图规则。按用户选定的 ↑ 或 ↓ 排名，保留原始数据。子图设置使用 `facet-grid`，需检查图像重命名、复制、重开与导出。
+- `alignment.ts` 使用物理画布坐标。仅保存位置锁定和图层顺序，拖动参考线、选择框和编辑缩放不得进入输出。
+- `ThemeSettings.tsx` 管理全局样式、课题默认和共享 JSON，样式以 `facetStyle` 写入文件头。导入时只接受固定选项。文献由 `bibliography.ts` 和 `Citations.tsx` 管理，仅引用记录写入单页设置。
+- `ExportDialog.tsx` 选择范围，`pdf.tsx` 统一离屏渲染、检查、PDF 和讲义。`powerpoint.ts` 延迟加载 PNG 和 PPTX 导出，常规文字、表格和图片需保留为独立对象。原始 Markdown 可继续编辑。新增输出应验证文件实际结构、备用页范围、图片裁剪和备注隔离。
+- 回归入口为 `tests/research.test.ts`、`tests/e2e/research.spec.ts` 和 `scripts/desktop-check.mjs`。测试和打包不得提交用户文稿或私人模板。
 
 ## 启动与构建
 
@@ -29,7 +37,7 @@ Facet v0.2 的主线是本地优先、基于 Markdown 的可视化学术演示�
 | 验证生产构建 | `pnpm build && pnpm desktop` | 构建包含类型检查。未指定开发地址时，Electron 加载 `dist/index.html` |
 | 制作安装包 | `pnpm dist:mac` 或 `pnpm dist:win` | electron-builder 输出到 `release/`。只生成应用目录时执行 `pnpm run pack` |
 
-## v0.2 代码入口
+## v0.3 代码入口
 
 | 任务 | 入口与检查点 |
 | --- | --- |

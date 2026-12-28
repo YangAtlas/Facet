@@ -1,7 +1,11 @@
 // Positions always refer to the original UTF-16 string, including its BOM and line endings.
 export type Span = { start: number; end: number }
 export type Heading = Span & { value: string }
-export type SlideOptions = {notes?:string; backup?:boolean; reveal?:'blocks'|'items'}
+export type Citation={id:string;title:string;by:string;short:string}
+export function validCitations(value:unknown):value is Citation[] {
+  return Array.isArray(value) && value.every(c=>c && ['id','title','by','short'].every(k=>typeof c[k]==='string'))
+}
+export type SlideOptions = {citations?:Citation[]; notes?:string; backup?:boolean; reveal?:'blocks'|'items'}
 export type Page = Span & {
   options?:SlideOptions
   optionsLine?:Span
@@ -14,7 +18,7 @@ export type Page = Span & {
 export type Deck = ReturnType<typeof parseDeck>
 export type Frame = { source: string; index: number }
 export type PageAction = 'insert' | 'copy' | 'remove' | 'move'
-export type MetaKey = 'title' | 'author' | 'institute' | 'date' | 'theme' | 'category' | 'topic'
+export type MetaKey = 'title' | 'author' | 'institute' | 'date' | 'theme' | 'category' | 'topic' | 'facetStyle'
 
 type Line = Span & { text: string; next: number }
 function linesOf(source: string) {
@@ -74,7 +78,7 @@ export function parseDeck(source: string) {
   const pages: Page[] = []
   const separators: Span[] = []
   let first = 0, issue = ''
-  const meta:Record<MetaKey,string> = {title:'', theme:'academic', author:'', institute:'',date:'',category:'',topic:''}
+  const meta:Record<MetaKey,string> = {title:'', theme:'academic', author:'', institute:'',date:'',category:'',topic:'',facetStyle:''}
   let start = source.startsWith('\uFEFF') ? 1 : 0
   // A leading separator without metadata is a valid empty first slide.
   const firstKey = lines[0] && boundary.test(lines[0].text)
@@ -87,7 +91,7 @@ export function parseDeck(source: string) {
       first = close + 1
       start = lines[close].next
       for (const line of lines.slice(1,close)) {
-        const match = /^(title|theme|author|date|institute|category|topic)\s*:\s*(.*)$/.exec(line.text)
+        const match = /^(title|theme|author|date|institute|category|topic|facetStyle)\s*:\s*(.*)$/.exec(line.text)
         if (!match) continue
         const key = match[1] as MetaKey
         const raw = match[2]
@@ -119,6 +123,7 @@ export function parseDeck(source: string) {
         try {
           const value=JSON.parse(match[1])
           if ((value.notes===undefined || typeof value.notes==='string') &&
+              (value.citations===undefined || validCitations(value.citations)) &&
               (value.backup===undefined || typeof value.backup==='boolean') &&
               [undefined,'blocks','items'].includes(value.reveal)) {
             options=value

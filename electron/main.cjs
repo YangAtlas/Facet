@@ -45,6 +45,16 @@ function setupIPC(){
     await atomicWrite(result.filePath,Buffer.from(bytes))
     return {name:path.basename(result.filePath)}
   })
+  register('export:file',async({name,type,bytes})=>{
+    const formats={pptx:'PowerPoint',png:'PNG',json:'Facet 主题',zip:'PNG 图片包'}
+    if(typeof type!=='string'||!Object.hasOwn(formats,type)||!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>512*1024*1024)
+      throw new Error('导出内容无效或超过 512 MB。')
+    const result=await dialog.showSaveDialog(main,{defaultPath:cleanName(name)+'.'+type,filters:[{name:formats[type],extensions:[type]}]})
+    if(result.canceled)return null
+    if(path.extname(result.filePath).toLowerCase()!=='.'+type)throw new Error('请使用 .'+type+' 扩展名。')
+    await atomicWrite(result.filePath,Buffer.from(bytes))
+    return {name:path.basename(result.filePath)}
+  })
   register('export:pdf',async({name,html,pageCount})=>{
     if(typeof html!=='string'||html.length>120*1024*1024||!Number.isInteger(pageCount)||pageCount<1)throw new Error('导出数据无效')
     const result=await dialog.showSaveDialog(main,{defaultPath:`${cleanName(name)}.pdf`,filters:[{name:'PDF 文档',extensions:['pdf']}]});if(result.canceled)return null

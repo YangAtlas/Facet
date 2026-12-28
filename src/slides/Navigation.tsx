@@ -16,7 +16,7 @@ export function chaptersOf(deck:Deck) {
 
 export function PageLink({target,children,label}:{target:number;children:ReactNode;label?:string}) {
   const nav = useContext(NavigationContext)
-  if (!nav || (!nav.jump && !nav.print) || !nav.deck.pages[target]) return <span>{children}</span>
+  if (!nav || (!nav.jump && !nav.print) || !nav.deck.pages[target]) return <span data-broken={nav?.print && !nav.deck.pages[target] || undefined}>{children}</span>
   return <a href={'#slide-'+(target+1)} aria-label={label} title={(label || '')+' · 第 '+(target+1)+' 页'}
     onClick={event=>{
       event.stopPropagation()
@@ -28,10 +28,10 @@ export function MarkdownLink({href,children}:{href:string;children:ReactNode}) {
   const nav = useContext(NavigationContext)
   if (href.startsWith('#')) {
     let text = href.slice(1)
-    try { text = decodeURIComponent(text) } catch { return <u>{children}</u> }
+    try { text = decodeURIComponent(text) } catch { return <u data-broken>{children}</u> }
     const page = /^slide-(\d+)$/.exec(text)
     const target = page ? Number(page[1])-1 : nav?.chapters.find(c=>c.label===text)?.index
-    return target===undefined ? <u>{children}</u> : <PageLink target={target}>{children}</PageLink>
+    return target===undefined ? <u data-broken>{children}</u> : <PageLink target={target}>{children}</PageLink>
   }
   if (!/^https?:\/\/|^mailto:/i.test(href) || !(nav?.jump || nav?.print)) return <u>{children}</u>
   return <a href={href} target="_blank" rel="noopener noreferrer"

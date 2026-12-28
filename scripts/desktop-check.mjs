@@ -69,12 +69,13 @@ try {
   await page.getByLabel('幻灯片标题').fill('一次桌面验证')
   await page.getByRole('button',{name:'保存',exact:true}).click()
   await expect.poll(()=>readFile(markdown,'utf8')).toContain('一次桌面验证')
-  await app.evaluate(({dialog},{markdown,output,archive})=>{
+  await app.evaluate(({dialog},{markdown,output,archive,dir})=>{
     dialog.showOpenDialog=async()=>({canceled:false,filePaths:[markdown]})
     dialog.showSaveDialog=async(_win,opts)=>({
-      canceled:false,filePath:opts.defaultPath.endsWith('.pdf')?output:opts.defaultPath.endsWith('.zip')?archive:markdown,
+      canceled:false,filePath:/\.(png|pptx|json)$/.test(opts.defaultPath)?dir+'/test.'+opts.defaultPath.split('.').pop():
+        opts.defaultPath.endsWith('.pdf')?output:opts.defaultPath.endsWith('.zip')?archive:markdown,
     })
-  },{markdown,output,archive})
+  },{markdown,output,archive,dir})
   await page.getByLabel('新建演示').click()
   await page.getByRole('button',{name:/空白演示/}).click()
   await page.getByLabel('打开 Markdown').click()
@@ -109,6 +110,20 @@ try {
   await page.getByLabel('导出 PDF').click()
   await expect.poll(async () => (await readFile(output,'latin1').catch(()=> '')).match(/\/Type\s*\/Page\b/g)?.length,
     {timeout:30000}).toBe(5)
+  await page.getByLabel('检查与导出').click()
+  await page.getByLabel('导出范围').selectOption('current')
+  await page.getByRole('button',{name:'导出 PPTX'}).click()
+  await expect(page.getByRole('dialog')).toContainText('已导出 test.pptx',{timeout:30000})
+  const slides=await JSZip.loadAsync(await readFile(path.join(dir,'test.pptx')))
+  const xml=await slides.file('ppt/slides/slide1.xml').async('string')
+  expect(xml).toContain('<p:pic>')
+  expect(xml).toContain('示例校徽')
+  await page.getByRole('button',{name:'高清 PNG'}).click()
+  await page.getByRole('button',{name:'导出 PNG'}).click()
+  await expect(page.getByRole('dialog')).toContainText('已导出 test.png',{timeout:30000})
+  const raster=await readFile(path.join(dir,'test.png'))
+  expect([raster.readUInt32BE(16),raster.readUInt32BE(20)]).toEqual([2400,1350])
+  await page.getByLabel('关闭导出').click()
   await page.getByLabel('撤销').click()
   await page.getByLabel('撤销').click()
   await expect(page.locator('.sd-stage .sd-cropped,.sd-stage .sd-floating')).toHaveCount(0)

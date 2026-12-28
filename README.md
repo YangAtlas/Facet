@@ -4,13 +4,34 @@ One source, many facets.
 
 Facet 是一款本地优先的学术演示编辑器。以 16:9 幻灯片为单位，手写每页的观点和证据，用 Markdown 保存。文稿库按课题整理从读论文到成果汇报的全过程。
 
-## 开始使用 v0.2.6
+## 开始使用 v0.3.0
 
-1. 从 [GitHub Releases](https://github.com/YangAtlas/Facet/releases/tag/v0.2.6) 下载并安装 Facet。首次打开会显示一份使用模拟数据的四页示例。
+1. 从 [GitHub Releases](https://github.com/YangAtlas/Facet/releases/tag/v0.3.0) 下载并安装 Facet。首次打开会显示一份使用模拟数据的四页示例。
 2. 点击顶部「新建演示」，或在右侧「版式」里点「从模板新建」，选择一套带封面的整场提纲。修改封面标题会同步更新文稿名。也可从空白页开始，或打开学术示例。切到「大纲」，每页一行。直接改章节和标题，拖动左侧页码调整顺序，点右侧箭头回到画布。
 3. 回到「画布」，从「版式」选择封面、图文、对照、流程、公式推导、实验分析或总结等单页模板。空页保留已写的标题，有正文时会在后面插入新页。常用页面可以「存为单页模板」，供本机复用。单页模板只保存版式和内容。要连图片一起复制，请用「复用页面」。
 4. 点击组件编辑图注、表格单元格、流程步骤、趋势图数据或 LaTeX 公式。用「主题」设置汇报人、单位和日期，默认使用学术蓝，也可选浙大蓝或青绿。
 5. 点击「放映」从当前页开始，左右键翻页，Esc 退出。PDF 按显式页边界导出，缺图、无效公式或页面过满时会标出问题页。用 Ctrl / ⌘ + S 保存到外部文件。
+
+### v0.3.0 科研汇报工作流
+
+1. **整理对比图**　从「插入图片」一次选择 3 至 6 张图片，自动排成一组。也可以插入「子图排列」，保留 2 至 6 个位置。拖动右侧缩略图交换顺序，填写总图注，切换字母编号、边框、间距及统一裁剪比例。个别子图的手动裁剪优先。Markdown 和项目包保留原图。
+2. **比较实验结果**　插入「三线表」或「实验分析」，把带表头的 Excel 区域粘贴到右侧「粘贴表格」。支持无合并单元格的常见 LaTeX tabular 表格，列格式为 l、c、r。粘贴会替换当前表格，可用撤销恢复。在指标列选择 ↑ 或 ↓，按数值或均值排名，最优加粗、次优加下划线。允许并列，同列单位不一致时不自动排名。
+3. **标明出处**　从底栏「文献库」导入带标题的 BibTeX 记录，搜索后选「引用到本页」。短引用显示在页脚上方，引用信息跟随页面复制。点「生成参考文献页」在文末追加可编辑的引用列表。再次生成会追加新页，请自行管理之前生成的页面。文献库只保存在本机。
+4. **共享实验室主题**　打开「主题」统一设置字体、字号、行距、页边距和页眉页脚。主题可保存到本机、导入或导出 JSON。已归档文稿可将当前样式设为此课题的新稿默认值，不会回写已有文稿。
+5. **整理版面**　自由定位时拖动可吸附到页面边距、中心和其他组件，按住 Alt 暂停吸附。可锁定位置、调整图层。多选独立组件可对齐、均分间距、统一尺寸。执行对齐时转为自由定位，等尺寸以文稿顺序第一个所选组件为准。用底栏选择画布缩放比例，也可用触控板捏合或 Ctrl / ⌘ + 滚轮。
+
+### 检查与导出
+
+点击顶部「检查与导出」，选择全部页面、仅正式页、当前页或选中页面。点击检查结果可回到对应页。缺图、无效公式、图表错误和内容溢出会阻止该范围的导出。重叠、小字号、缺标题和失效页内链接仅提醒。原页码保留，导出范围之外的目标不会生成可点击的页内跳转。
+
+| 格式 | 适用场景 |
+| --- | --- |
+| PPTX | 与导师协作。标题、常规段落、表格和图片为可编辑对象。公式、图表、含复杂行内内容的段落和装饰保留在静态背景中。不同电脑上的字体和换行可能有差异，演讲备注默认关闭 |
+| PDF | 保留版式，完整展开逐步显示内容。顶部快捷 PDF 仍导出全部页面 |
+| PNG | 单页 2400 × 1350 像素，多页合并为 ZIP |
+| 演讲讲义 | PDF 每页附演讲备注，仅供需要备注的接收者使用 |
+
+Facet 的编辑源文件仍为 Markdown。PPTX 用于导出，不能直接回导，放映时的逐步显示效果不会写入 PPTX。
 
 ### 浏览和讲述
 
@@ -20,7 +41,7 @@ Facet 是一款本地优先的学术演示编辑器。以 16:9 幻灯片为单�
 - **备用页**　顺序翻页会跳过备用页。按 B 选择一页，按 R 回到之前的页面和步骤。仍可从当前页直接放映备用页，或通过链接跳过去。
 - **讲解图表**　按 L 切换激光笔，Z 或双击放大局部。放大后拖动平移，滚轮或加减键调整倍数。F 切换全屏。Esc 依次收起当前工具或退出放映。
 
-备注、备用页标记和显示方式保存在 Markdown 的单行 `facet-slide` 注释里。分享 Markdown、项目包或文稿库汇总时会一起带走。PDF **包含备用页**，所有内容完整展开，备注不进入 PDF。
+备注、备用页标记和显示方式保存在 Markdown 的单行 `facet-slide` 注释里。分享 Markdown、项目包或文稿库汇总时会一起带走。快捷 PDF 包含备用页，所有内容完整展开，备注仅在导出演讲讲义时进入 PDF。
 
 ### 编辑工具
 
@@ -114,17 +135,17 @@ Facet 是一款本地优先的学术演示编辑器。以 16:9 幻灯片为单�
 
 在右侧「组件」搜索科研卡片、提示框、图标列表、待办、状态标签、引用、代码、子图排列等。可编辑卡片颜色和图标、双栏宽度、子图图注及代码语言。代码块带行号和基础语法高亮。
 
-从 v0.2.0-dev.3 起，连续文档编辑器和 `.facet` 读写已移除。旧归档不会自动转换，需使用旧版打开。当前支持 Markdown、含图片的 ZIP 和 PDF，LaTeX 公式可直接使用，整份 Beamer 源码导出仍在计划中。
+从 v0.2.0-dev.3 起，连续文档编辑器和 `.facet` 读写已移除。旧归档不会自动转换，需使用旧版打开。当前支持 Markdown、含图片的 ZIP、PDF、PNG 和 PowerPoint 导出，LaTeX 公式可直接使用，整份 Beamer 源码导出仍在计划中。
 
 ## 下载与安装
 
-已发布版本可从 [Releases](https://github.com/YangAtlas/Facet/releases) 下载。v0.1 用户首次升级需要手动安装 v0.2.6。继续使用旧 .facet 文件时请保留 [v0.1.3](https://github.com/YangAtlas/Facet/releases/tag/v0.1.3)。
+已发布版本可从 [Releases](https://github.com/YangAtlas/Facet/releases) 下载。v0.1 用户首次升级需要手动安装 v0.3.0。继续使用旧 .facet 文件时请保留 [v0.1.3](https://github.com/YangAtlas/Facet/releases/tag/v0.1.3)。
 
-| 平台 | 下载 v0.2.6 |
+| 平台 | 下载 v0.3.0 |
 | --- | --- |
-| Windows x64 | [安装版](https://github.com/YangAtlas/Facet/releases/download/v0.2.6/Facet-0.2.6-win-x64-setup.exe) · [便携版](https://github.com/YangAtlas/Facet/releases/download/v0.2.6/Facet-0.2.6-win-x64-portable.exe) |
-| Apple 芯片 Mac | [arm64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.2.6/Facet-0.2.6-mac-arm64.dmg) |
-| Intel Mac | [x64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.2.6/Facet-0.2.6-mac-x64.dmg) |
+| Windows x64 | [安装版](https://github.com/YangAtlas/Facet/releases/download/v0.3.0/Facet-0.3.0-win-x64-setup.exe) · [便携版](https://github.com/YangAtlas/Facet/releases/download/v0.3.0/Facet-0.3.0-win-x64-portable.exe) |
+| Apple 芯片 Mac | [arm64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.3.0/Facet-0.3.0-mac-arm64.dmg) |
+| Intel Mac | [x64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.3.0/Facet-0.3.0-mac-x64.dmg) |
 
 ### 版本更新
 

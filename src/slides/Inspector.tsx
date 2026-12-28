@@ -1,3 +1,4 @@
+import {gallery,importTable,type Grid} from './results'
 import { useState } from 'react'
 import { Copy, Trash2, X, Check, ArrowDown, ArrowUp, ImagePlus, Repeat2, Plus, AlignLeft, AlignCenter, AlignRight, Columns2, Rows2, PanelRightOpen, RotateCcw } from 'lucide-react'
 import { type Span, slice } from './markdown'
@@ -25,7 +26,7 @@ function fields(raw:string):Field[] {
       value,label:info.labels[i],picture:info.kind==='gallery'||['图片','左图','右图'].includes(info.labels[i]),
       help:info.kind === 'workflow' ? '每行一步，用 | 分隔步骤名和说明。' :
         info.labels[i] === '趋势图数据' ? '首行填写轴名。之后每行一个标签和数值，用 | 分隔。' : undefined,
-      replace:text => group(info.kind+(info.kind==='columns'&&info.ratio!==50?' '+info.ratio:''),...info.parts.map((s,n) => i === n ? text : s)),
+      replace:text => info.kind==='gallery'?gallery(info.parts.map((s,n)=>i===n?text:s),info.grid):group(info.kind+(info.kind==='columns'&&info.ratio!==50?' '+info.ratio:''),...info.parts.map((s,n) => i === n ? text : s)),
     }))
   }
   const code = /^\x60{3}([\w+-]*)\n([\s\S]*)\n\x60{3}$/.exec(raw)
@@ -150,6 +151,7 @@ function SeriesEditor({text,change,workflow}:{workflow:boolean} & GridProps) {
 }
 
 function TableEditor({text,change}:GridProps) {
+  const [error,setError]=useState('')
   const lines = text.split('\n')
   const rows = lines.map(line => line.slice(1,-1).split('|').map(c => c.replace(/^ | $/g,'')))
   const cols = rows[0].length
@@ -158,7 +160,21 @@ function TableEditor({text,change}:GridProps) {
   function save() { change(rows.map(r => '| ' + r.join(' | ') + ' |').join('\n')) }
   return <details className="sd-table-edit" open>
     <summary>表格数据</summary>
-    <div>{rows.map((row,r) => r !== 1 && <div className="sd-cells" key={r}>
+    <textarea aria-label="粘贴表格" rows={2} placeholder="粘贴 Excel 区域或 LaTeX tabular" value="" onChange={()=>{}}
+      onPaste={e=>{
+        e.preventDefault()
+        try {change(importTable(e.clipboardData.getData('text/plain')));setError('')}
+        catch(err){setError((err as Error).message)}
+      }}/>
+    {error && <small role="alert">{error}</small>}
+    <p>指标列选择 ↑ 越大越好，↓ 越小越好。最优加粗，次优加下划线。支持 82.1 ± 0.3。</p>
+    <div className="sd-metrics">{rows[0].map((v,i)=>i>0 && <label key={i}>{v.replace(/[↑↓]$/,'')}
+      <select aria-label={'第'+(i+1)+'列指标方向'} value={v.match(/[↑↓]$/)?.[0] || ''} onChange={e=>{
+        rows[0][i]=v.replace(/\s*[↑↓]$/,'')+(e.target.value?' '+e.target.value:'')
+        save()
+      }}><option value="">无</option><option>↑</option><option>↓</option></select>
+    </label>)}</div>
+    <div style={{overflowX:'auto'}}>{rows.map((row,r) => r !== 1 && <div className="sd-cells" key={r}>
       {row.map((val,c) => <input key={c} value={val} aria-label={'第'+(r || '标题')+'行第'+(c+1)+'列'}
         onChange={e => {row[c] = e.target.value.replace(/\|/g,'｜');save()}}/>)}
     </div>)}</div>
@@ -171,7 +187,43 @@ function TableEditor({text,change}:GridProps) {
   </details>
 }
 
+function GridTools({parts,images,grid={},change}:{parts:string[];images:Assets;grid?:Grid;change:(body:string,atomic?:boolean)=>void}) {
+  const [drag,setDrag]=useState<number>()
+  const update=(v:Grid)=>change(gallery(parts,{...grid,...v}))
+  return <div className="sd-grid-tools">
+    <div className="sd-row">
+      <button disabled={parts.length>=6} onClick={()=>change(gallery([...parts,''],grid),true)}>添加子图</button>
+      <button disabled={parts.length<=2} onClick={()=>change(gallery(parts.slice(0,-1),grid),true)}>移除末图</button>
+    </div>
+    <div className="sd-grid-order">{parts.map((part,i)=>{
+      const url=images[figureFields(part)?.key || '']
+      return <button key={i} draggable title="拖动交换子图" aria-label={'子图序号 '+(i+1)}
+        onDragStart={()=>setDrag(i)} onDragOver={e=>e.preventDefault()} onDragEnd={()=>setDrag(undefined)}
+        onDrop={e=>{
+          e.preventDefault()
+          if(drag===undefined || drag===i) return
+          const next=[...parts]
+          next[i]=parts[drag];next[drag]=part
+          change(gallery(next,grid),true)
+        }}>{url?<img draggable={false} src={url} alt=""/>:i+1}</button>
+    })}</div>
+    <small>拖动缩略图交换位置。单图裁剪优先。</small>
+    <label>总图注<input className="sd-simple" value={grid.caption||''} onChange={e=>update({caption:e.target.value})}/></label>
+    <label>统一裁剪<select value={grid.ratio||''} onChange={e=>update({ratio:e.target.value as Grid['ratio'] || undefined})}>
+      <option value="">完整原图</option>{['1:1','4:3','16:9'].map(r=><option key={r}>{r}</option>)}
+    </select></label>
+    <label>图片间距<select value={grid.gap??12} onChange={e=>update({gap:+e.target.value})}>
+      <option value="6">紧凑</option><option value="12">标准</option><option value="20">宽松</option>
+    </select></label>
+    <div className="sd-row">
+      <button aria-pressed={!!grid.numbered} onClick={()=>update({numbered:!grid.numbered})}>字母编号</button>
+      <button aria-pressed={grid.frame!==false} onClick={()=>update({frame:grid.frame===false})}>子图边框</button>
+    </div>
+  </div>
+}
+
 type Props = {
+  layerTools:React.ReactNode
   source:string; editing:Span; images:Assets; pick:PickImage
   onChange:(value:string,atomic?:boolean)=>void; onDone:()=>void; copy:()=>void; focusField?:boolean
   onResize:(changes:Partial<BlockStyle>,key?:string)=>void
@@ -246,21 +298,19 @@ export function Inspector(props:Props) {
       <button className="sd-copy-component" title="复制组件" disabled={props.index<0} onClick={props.copy}><Copy size={14}/>复制组件</button>
       <button aria-label="关闭组件编辑" onClick={onDone}><X size={16}/></button></div>
     <div className="sd-align sd-mode-select">
-      <button aria-pressed={!style.free} disabled={props.index<0} onClick={()=>props.layout('auto')}>自动布局</button>
-      <button aria-pressed={!!style.free} disabled={props.index<0} onClick={()=>props.layout('free')}>自由定位</button>
+      <button aria-pressed={!style.free} disabled={style.locked || props.index<0} onClick={()=>props.layout('auto')}>自动布局</button>
+      <button aria-pressed={!!style.free} disabled={style.locked || props.index<0} onClick={()=>props.layout('free')}>自由定位</button>
     </div>
     <div className="sd-properties">
     <div className="sd-edit-help">Shift 连选 · Ctrl / ⌘ 多选组件</div>
-    {style.free && <div className="sd-position">拖动组件或用方向键微调 <span>X {style.free.x}　Y {style.free.y}</span></div>}
+    {style.free && props.layerTools}
+    {style.free && <div className="sd-position">拖动吸附 · 按住 Alt 临时关闭 <span>X {style.free.x}　Y {style.free.y}</span></div>}
     {info?.kind.startsWith('figure-') && <button onClick={() =>
       onChange(group(info.kind==='figure-left'?'figure-right':'figure-left',...info.parts))}><Repeat2 size={15}/>交换图文位置</button>}
     {info?.kind==='columns' && <label>左栏宽度 · {info.ratio}%
       <input className="sd-split" type="range" min={25} max={75} step={5} value={info.ratio}
         onChange={e=>onChange(group('columns '+e.target.value,...info.parts))}/></label>}
-    {info?.kind==='gallery' && <div className="sd-row">
-      <button disabled={info.parts.length>=4} onClick={()=>onChange(group('gallery',...info.parts,''))}>添加子图</button>
-      <button disabled={info.parts.length<=2} onClick={()=>onChange(group('gallery',...info.parts.slice(0,-1)))}>移除末图</button>
-    </div>}
+    {info?.kind==='gallery' && <GridTools {...info} images={images} change={onChange}/>}
     {plain ? <textarea aria-label="组件源码" rows={13} value={raw} onChange={e => onChange(e.target.value)}/> :
       tasks || iconList ? <ItemEditor tasks={tasks} text={tasks?raw:info!.parts[0]} change={s=>onChange(tasks?s:group('icons',s))}/> :
       items.map((field,i) => {
@@ -302,10 +352,10 @@ export function Inspector(props:Props) {
         </div>
       })}
     <button className="sd-raw-toggle" onClick={() => setPlain(!plain)}>{plain?'返回字段编辑':'查看组件源码'}</button>
-    <details className="sd-geometry" open>
+    {!style.locked && <details className="sd-geometry" open>
       <summary>布局与尺寸</summary>
       <LayoutTools style={style} props={props} choose={()=>setChoosing(true)}/>
-    </details>
+    </details>}
     </div>
     <div className="sd-row sd-edit-end">
       <button disabled={first} aria-label="上移组件" onClick={() => move(-1)}><ArrowUp size={15}/></button>

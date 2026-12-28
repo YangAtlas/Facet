@@ -39,6 +39,7 @@ declare global {
       slideImages(value:{token:string;refs:string[]}):Promise<Record<string,string>>
       exportCollection(value:{name:string;bytes:Uint8Array}):Promise<{name:string}|{error:string}|null>
       saveSlides(value:{token?:string;asCopy?:boolean;source:string;name:string;images?:Record<string,string>}):Promise<{name:string;token:string}|{error:string}|{conflict:true}|null>
+      exportFile(value:{name:string;type:'pptx'|'png'|'json'|'zip';bytes:Uint8Array}):Promise<{name:string}|{error:string}|null>
       exportPDF(value:{name:string;html:string;pageCount:number}):Promise<{error?:string;name?:string}|null>
       openExternal(url:string):Promise<void | {error:string}>
       onClose(callback:()=>void):()=>void;closeReady():void;cancelClose():void;

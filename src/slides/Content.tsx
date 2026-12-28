@@ -1,3 +1,4 @@
+import {ranks} from './results'
 import { createContext, Fragment, useContext, useMemo, type ReactNode } from 'react'
 import { ArrowRight, ImagePlus, KeyRound, Lightbulb, TriangleAlert, BookOpen } from 'lucide-react'
 import { Marked, type Token, type Tokens } from 'marked'
@@ -16,7 +17,7 @@ function InlineImage({href,alt}:{href:string;alt:string}) {
     <span className="sd-missing">图片不可用 · {href}</span>
 }
 
-function Figure({raw}:{raw:string}) {
+function Figure({raw,letter}:{raw:string;letter?:string}) {
   const images = useContext(ImageContext)
   const fig = figureFields(raw.trim())
   const url = fig && images[fig.key]
@@ -35,7 +36,7 @@ function Figure({raw}:{raw:string}) {
         }}/>
       </div>
     </div> : <img src={url} alt={fig.caption || fig.key}/>}
-    {fig.caption && <figcaption>{fig.caption}</figcaption>}
+    {(fig.caption || letter) && <figcaption data-letter={letter}>{letter && <b>({letter}) </b>}{fig.caption}</figcaption>}
     {fig.credit && <small>来源　{fig.credit}</small>}
   </figure>
 }
@@ -104,12 +105,13 @@ function node(t: Token): ReactNode {
     case 'escape': return t.text
     case 'text': return t.tokens ? nodes(t.tokens) : t.text
     case 'table': {
-      const cells = (row: Tokens.TableCell[]) => row.map((cell, i) => {
+      const marks=t.header.map((cell:Tokens.TableCell,i:number)=>ranks(cell.text,t.rows.map((row:Tokens.TableCell[])=>row[i].text)))
+      const cells = (row: Tokens.TableCell[],r=-1) => row.map((cell, i) => {
         const Tag = cell.header ? 'th' : 'td'
-        return <Tag key={i} style={{ textAlign: cell.align || 'left' }}>{nodes(cell.tokens)}</Tag>
+        return <Tag key={i} data-rank={marks[i][r] || undefined} style={{ textAlign: cell.align || 'left' }}>{nodes(cell.tokens)}</Tag>
       })
       return <table><thead><tr>{cells(t.header)}</tr></thead>
-        <tbody>{t.rows.map((row: Tokens.TableCell[], i: number) => <tr key={i}>{cells(row)}</tr>)}</tbody>
+        <tbody>{t.rows.map((row: Tokens.TableCell[], i: number) => <tr key={i}>{cells(row,i)}</tr>)}</tbody>
       </table>
     }
     default: return t.raw
@@ -176,7 +178,7 @@ function render(value: string) {
   }
   if (figureFields(raw)) return <Figure raw={raw}/>
   const group = directive(raw)
-  if (group) return <Group kind={group.kind} parts={group.parts} ratio={group.ratio}/>
+  if (group) return <Group {...group}/>
   if (raw.startsWith(':::')) return <pre className="sd-raw">{raw}</pre>
   return nodes(markdown.lexer(raw))
 }
@@ -186,7 +188,7 @@ export function Content({ value }: { value: string }) {
   }, [value])
 }
 
-function Group({kind,parts,ratio}:{kind:string;parts:string[];ratio:number}) {
+function Group({kind,parts,ratio,grid}:NonNullable<ReturnType<typeof directive>>) {
   const md = (i:number) => nodes(markdown.lexer(parts[i].trim()))
   switch (kind) {
     case 'text': return <div className="sd-prose">{md(0)}</div>
@@ -205,9 +207,13 @@ function Group({kind,parts,ratio}:{kind:string;parts:string[];ratio:number}) {
         <div>{nodes(markdown.lexer((item?rest.join('|'):line).trim()))}</div>
       </div>
     })}</div>
-    case 'gallery': return <div className={'sd-gallery sd-gallery-'+parts.length}>
-      {parts.map((s,i)=><Figure key={i} raw={s}/>)}
-    </div>
+    case 'gallery': {
+      return <div className={'sd-gallery sd-gallery-'+parts.length} data-grid={grid?'true':undefined}
+        data-frame={grid?.frame} data-ratio={grid?.ratio} style={{gap:grid?.gap}}>
+        {parts.map((s,i)=><Figure key={i} raw={s} letter={grid?.numbered?String.fromCharCode(97+i):undefined}/>)}
+        {grid?.caption && <div className="sd-grid-caption">{grid.caption}</div>}
+      </div>
+    }
     case 'toc': return <Contents title={parts[0]}/>
     case 'cover': return <div className="sd-subtitle">{md(0)}</div>
     case 'trend': return <Trend data={parts[0]}/>
