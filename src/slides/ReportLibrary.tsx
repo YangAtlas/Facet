@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArchiveRestore, Check, Copy, Download, Files, Folder as FolderIcon, FolderOpen, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { download } from '../core/export'
 import { parseDeck, setMeta, setName } from './markdown'
-import { blank, categories, purposes, type Category } from './templates'
+import { categories, purposes, type Category } from './templates'
 import { collection, describe, folders, importCollection, labelFor, listReports, picturesFor, renameTopic, topicNames, writeEntry, type Folder, type Labels, type Report } from './library'
 import type { useDeck } from './useDeck'
 
@@ -84,8 +84,7 @@ export function Library({doc,labels,updateLabels,close,create,open,editing,initi
       const from = renaming==='topic' ? topic : undefined
       const updated = from ? await renameTopic(rows,from,value) : []
       const changed = new Map(updated.map(r=>[r.id,r]))
-      const current = changed.get(doc.project)
-      if (current) doc.change({source:current.source,index:doc.index})
+      doc.syncEntries(updated)
       setRows(rows.map(r=>changed.get(r.id) || r))
       localStorage.setItem('facet-topics',JSON.stringify([...topics.filter(t=>t!==from),value]))
       chooseTopic(value)
@@ -110,10 +109,8 @@ export function Library({doc,labels,updateLabels,close,create,open,editing,initi
       const duplicate = action==='duplicate'
       const entry = {...row,source,id:duplicate?crypto.randomUUID():row.id,created:duplicate?Date.now():row.created,updated:Date.now(),trashed:action==='remove'}
       await writeEntry(entry,duplicate ? await picturesFor(row.id) || {} : undefined)
-      if (entry.id===doc.project) {
-        if (entry.trashed) doc.replace({source:blank})
-        else doc.change({source,index:doc.index})
-      }
+      if (entry.trashed) await doc.closeTab(entry.id,true)
+      else doc.syncEntries([entry])
       setRows(previous=>[describe(entry),...previous.filter(item=>item.id!==entry.id)])
       setRenaming('')
     })
@@ -198,13 +195,10 @@ export function Library({doc,labels,updateLabels,close,create,open,editing,initi
               <div>
                 {renaming===row.id ? nameField('文稿名称',()=>update(row,setName(deck(),name.trim()))) :
                   <button className="sd-file-open" title={row.title} disabled={trash} onClick={()=>void run(async()=>{
-                    if (row.id!==doc.project) {
-                      if (!await doc.mayReplace()) return
-                      await doc.resume(row)
-                    }
+                    await doc.resume(row)
                     editing()
                   })}>{row.title}</button>}
-                <p>{row.id===doc.project && <b>当前文稿 · </b>}{row.titles.length} 页 · {timeline?labelFor(row.category,labels):new Date(row.updated).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</p>
+                <p>{row.id===doc.project ? <b>当前文稿 · </b> : doc.tabs.some(t=>t.id===row.id) && <b>已打开 · </b>}{row.titles.length} 页 · {timeline?labelFor(row.category,labels):new Date(row.updated).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</p>
                 {timeline && <details><summary>查看提纲</summary><ol>{row.titles.map((text,i)=><li key={i}>{text||'未命名页'}</li>)}</ol></details>}
               </div>
               {trash ? <button onClick={()=>update(row,row.source,'restore')}><ArchiveRestore size={16}/>恢复</button> :

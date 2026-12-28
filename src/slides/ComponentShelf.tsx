@@ -12,6 +12,7 @@ function loadCollapsed():string[] {
 }
 
 type Props={
+  busy?:boolean
   disabled:boolean
   onAdd:(value:string)=>void
   upload:()=>void
@@ -19,7 +20,7 @@ type Props={
 }
 
 // Both the regular insert panel and the second column use the same catalog.
-export function ComponentShelf({disabled,onAdd,upload,position}:Props) {
+export function ComponentShelf({busy,disabled,onAdd,upload,position}:Props) {
   const [query,setQuery]=useState('')
   const [collapsed,setCollapsed]=useState(loadCollapsed)
   const search=useRef<HTMLInputElement>(null)
@@ -52,7 +53,7 @@ export function ComponentShelf({disabled,onAdd,upload,position}:Props) {
     <div className="sd-find">
       <div className="sd-find-input">
         <Search size={15} aria-hidden/>
-        <input aria-label="搜索组件" type="search" ref={search} placeholder="搜索组件" value={query}
+        <input disabled={busy} aria-label="搜索组件" type="search" ref={search} placeholder="搜索组件" value={query}
           onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{
             if (e.nativeEvent.isComposing) return
             if (e.key==='Escape' && query) {e.stopPropagation();e.preventDefault();clear()}

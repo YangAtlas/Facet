@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDeck, slice, type Deck } from '../src/slides/markdown'
-import { copyPages, pageReferences } from '../src/slides/reuse'
+import { capture, copyPages, pageReferences, pasteClip } from '../src/slides/reuse'
 import { group } from '../src/slides/catalog'
 
 const doc=(body:string,topic='定位')=>parseDeck('---\ntitle: 标题\ntopic: '+topic+'\n---\n'+body)
@@ -53,5 +53,35 @@ describe('reuse pages within one topic',()=>{
     const result=parseDeck(strict(original).source)
     expect(result.pages[2].section).toBe('')
     expect(slice(original.source,original.pages[1])).toBe('## 下一页')
+  })
+})
+
+describe('explicit clipboard operations',()=>{
+  it('copies only the selected component and appends below the selected pair, with no inherited split',()=>{
+    const source=doc('## 图\n\n![其他](assets/absent.png)\n\n![实验](assets/curve.png)\n<!-- facet-scale:80 -->\n<!-- facet-layout: align=right width=75 height=110 split=40 -->')
+    const clip=capture(source,0,{[path]:picture,'unused.png':alt},1)
+    expect(clip.images).toEqual({[path]:picture})
+    const target=parseDeck('## 测试\r\n\r\n左\r\n\r\n右\r\n<!-- facet-layout: split=60 -->\r\n\r\n结论')
+    const result=pasteClip(target,0,{[path]:alt},clip,0)
+    const checked=parseDeck(result.source)
+    expect(checked.pages[0].blocks.map(b=>slice(result.source,b))).toEqual([
+      '左','右\r\n<!-- facet-layout: split=60 -->',
+      '![实验](assets/curve-2.png)\r\n<!-- facet-scale:80 -->\r\n<!-- facet-layout: align=right width=75 height=110 -->','结论',
+    ])
+    expect(result.added).toEqual({'assets/curve-2.png':picture})
+    expect(result.editing).toEqual(checked.pages[0].blocks[2])
+    expect(()=>capture(source,0,{[path]:picture})).toThrow('absent')
+  })
+  it('uses the destination metadata and restores its next chapter, even between different topics',()=>{
+    const source=doc('# 结果\n## 第一页\n---\n## 第二页\n\n![实验](assets/curve.png)','旧课题')
+    const target=doc('# 引言\n## 背景\n---\n## 动机','新课题')
+    const clip=capture(source,1,{[path]:picture})
+    const result=pasteClip(target,0,{'existing.png':picture},clip)
+    const checked=parseDeck(result.source)
+    expect(checked.meta).toEqual(target.meta)
+    expect(checked.pages.map(p=>p.section)).toEqual(['引言','结果','引言'])
+    expect(result.source).toContain('![实验](existing.png)')
+    expect(result.added).toEqual({})
+    expect(()=>pasteClip(parseDeck('$$\n'),0,{},clip)).toThrow()
   })
 })

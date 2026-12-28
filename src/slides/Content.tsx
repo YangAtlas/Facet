@@ -23,7 +23,18 @@ function Figure({raw}:{raw:string}) {
   if (!url) return <div className="sd-image-slot sd-missing"><ImagePlus size={36}/>
     {raw ? '缺少图片 · ' + (fig?.key || raw) : '选择图片'}</div>
   return <figure className="sd-figure" style={{width:fig.width+'%'}}>
-    <img src={url} alt={fig.caption || fig.key}/>
+    {fig.crop ? <div className="sd-crop-wrap">
+      <div className="sd-cropped" key={fig.crop.w+'/'+fig.crop.h}>
+        <img src={url} alt={fig.caption || fig.key} style={{
+          width:1000000/fig.crop.w+'%',height:1000000/fig.crop.h+'%',
+          left:-100*fig.crop.x/fig.crop.w+'%',top:-100*fig.crop.y/fig.crop.h+'%',
+        }} onLoad={e=>{
+          const image=e.currentTarget
+          const ratio=image.naturalWidth*fig.crop!.w/(image.naturalHeight*fig.crop!.h)
+          image.parentElement!.style.setProperty('--crop-ratio',String(ratio))
+        }}/>
+      </div>
+    </div> : <img src={url} alt={fig.caption || fig.key}/>}
     {fig.caption && <figcaption>{fig.caption}</figcaption>}
     {fig.credit && <small>来源　{fig.credit}</small>}
   </figure>

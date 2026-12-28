@@ -9,6 +9,7 @@ let main,closing=false,closeRequested=false,quitting=false
 app.on('before-quit',()=>{quitting=true})
 const cleanName=s=>String(s||'未命名文档').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,100)
 function register(channel,handler){ipcMain.handle(channel,async(event,...args)=>{if(!main || event.sender!==main.webContents || event.senderFrame!==main.webContents.mainFrame)throw new Error('非法调用来源');try{return await handler(...args)}catch(e){return {error:e.message||String(e)}}})}
+const slides = createSlideFiles(dialog, () => main)
 function setupIPC(){
   const library=createLibraryFolders({
     profile:app.getPath('userData'),
@@ -32,8 +33,8 @@ function setupIPC(){
   register('updates:check',()=>updates.check())
   register('updates:download',()=>updates.download())
   register('updates:install',()=>closeRequested ? updates.get() : updates.install())
-  const slides = createSlideFiles(dialog, () => main)
   register('slides:open', () => slides.open())
+  register('slides:release', token => slides.release(token))
   register('slides:images', data => slides.images(data))
   register('slides:save', data => slides.save({...data, name:cleanName(data.name)}))
   register('slides:collection',async ({name,bytes})=>{
@@ -76,7 +77,19 @@ function setupIPC(){
 }
 function createWindow(){
   main=new BrowserWindow({width:1460,height:960,minWidth:900,minHeight:640,title:'Facet',backgroundColor:'#f5f4f0',titleBarStyle:process.platform==='darwin'?'hiddenInset':'default',autoHideMenuBar:process.platform!=='darwin',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false}})
-  main.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+  main.webContents.on('did-navigate',()=>slides.clear())
+  // Only the local, scriptless presenter surface may share the opener.
+  main.webContents.setWindowOpenHandler(({url,frameName})=>{
+    if(url!=='about:blank' || frameName!=='facet-presenter')return {action:'deny'}
+    return {action:'allow',overrideBrowserWindowOptions:{
+      title:'Facet · 演讲者视图',autoHideMenuBar:true,minWidth:600,minHeight:460,
+      webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}
+    }}
+  })
+  main.webContents.on('did-create-window',child=>{
+    child.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+    child.webContents.on('will-navigate',e=>e.preventDefault())
+  })
   main.webContents.on('will-navigate',e=>e.preventDefault())
   const dev=process.env.FACET_DEV_URL
   if(!app.isPackaged&&dev&&/^http:\/\/127\.0\.0\.1:\d+$/.test(dev)) main.loadURL(dev);else main.loadFile(path.join(__dirname,'../dist/index.html'))
@@ -87,7 +100,7 @@ function createWindow(){
       {role:'pasteAndMatchStyle',label:'粘贴为纯文本'},{role:'selectAll',label:'全选'},
     ]).popup({window:main})
   })
-  main.on('closed',()=>{main=null})
+  main.on('closed',()=>{slides.clear();main=null})
 }
 function showWindow(){
   if(!main){closing=false;closeRequested=false;createWindow()}

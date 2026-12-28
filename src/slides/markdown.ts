@@ -1,7 +1,10 @@
 // Positions always refer to the original UTF-16 string, including its BOM and line endings.
 export type Span = { start: number; end: number }
 export type Heading = Span & { value: string }
+export type SlideOptions = {notes?:string; backup?:boolean; reveal?:'blocks'|'items'}
 export type Page = Span & {
+  options?:SlideOptions
+  optionsLine?:Span
   chapter?: Heading
   title?: Heading
   section: string
@@ -98,14 +101,33 @@ export function parseDeck(source: string) {
   const headerEnd = start
   const state = guard()
   let section = '', chapter: Heading | undefined, pageTitle: Heading | undefined
+  let options:SlideOptions|undefined, optionsLine:Span|undefined
   let blocks: Span[] = [], current: Span | undefined
   function finish(end: number) {
-    pages.push({ start, end, chapter, title: pageTitle, section, blocks, bodyStart: blocks[0]?.start ?? end })
+    pages.push({ start, end, chapter, title: pageTitle, section, blocks, options, optionsLine, bodyStart: blocks[0]?.start ?? end })
+    options = optionsLine = undefined
     blocks = []
     current = chapter = pageTitle = undefined
   }
   for (let i = first; i < lines.length; i++) {
     const line = lines[i]
+    // Recognise page settings only in the preamble. Code examples and
+    // malformed or unknown comments remain ordinary Markdown.
+    if (!blocks.length && !optionsLine) {
+      const match=/^<!-- facet-slide: (\{.*\}) -->[ \t]*$/.exec(line.text)
+      if (match && !match[1].includes('-->')) {
+        try {
+          const value=JSON.parse(match[1])
+          if ((value.notes===undefined || typeof value.notes==='string') &&
+              (value.backup===undefined || typeof value.backup==='boolean') &&
+              [undefined,'blocks','items'].includes(value.reveal)) {
+            options=value
+            optionsLine={start:line.start,end:line.next}
+            continue
+          }
+        } catch { /* Keep malformed comments verbatim. */ }
+      }
+    }
     const protectedLine = state.accept(line.text)
     if (!protectedLine && boundary.test(line.text)) {
       finish(line.start)
@@ -194,7 +216,7 @@ export function setHeading(deck: Deck, page: Page, kind: 'chapter' | 'title', va
 }
 
 export function pageAction(deck: Deck, index: number, action: PageAction, target = index): Frame {
-  const { pages, eol, source, separators } = deck
+  const { pages, eol, source } = deck
   const list = pages.map(p => slice(source, p))
   if (deck.issue || !pages[index] || !pages[target]) return { source, index }
   if (action === 'move') {
@@ -210,6 +232,11 @@ export function pageAction(deck: Deck, index: number, action: PageAction, target
     list.splice(index + 1, 0, raw)
     index++
   }
+  return composePages(deck,list,index)
+}
+
+export function composePages(deck:Deck,list:string[],index:number):Frame {
+  const {source,eol,separators}=deck
   let text = source.slice(0, deck.headerEnd)
   if (text && text !== '\uFEFF' && !text.endsWith('\n')) text += eol
   list.forEach((raw, i) => {
@@ -239,4 +266,28 @@ export function appendBlock(deck: Deck, page: Page, value: string) {
 export function pageAt(deck: Deck, cursor: number) {
   const index = deck.pages.findIndex(page => page.end >= cursor)
   return index === -1 ? deck.pages.length - 1 : index
+}
+
+// Apply in descending source order so that one batch is a single undo frame.
+export function setSlideOptions(deck:Deck,indices:number[],changes:SlideOptions) {
+  if (deck.issue) return deck.source
+  let source=deck.source
+  for (const i of [...new Set(indices)].sort((a,b)=>b-a)) {
+    const page=deck.pages[i]
+    if (!page) continue
+    const settings={...page.options,...changes}
+    if (!settings.notes) delete settings.notes
+    if (!settings.backup) delete settings.backup
+    const json=JSON.stringify(settings).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/--/g,'\\u002d\\u002d')
+    const marker=json==='{}'?'':'<!-- facet-slide: '+json+' -->'
+    if (page.optionsLine) {
+      const end=slice(source,page.optionsLine).match(/\r?\n$/)?.[0] ?? ''
+      source=patch(source,page.optionsLine,marker && marker+end)
+    } else if (marker) {
+      const pos=page.bodyStart
+      const prefix=pos && !['\n','\uFEFF'].includes(source[pos-1]) ? deck.eol : ''
+      source=source.slice(0,pos)+prefix+marker+deck.eol+source.slice(pos)
+    }
+  }
+  return source
 }

@@ -73,12 +73,25 @@ export function figureLink(key: string, caption = '', credit = '') {
     (credit ? ' "' + credit.replace(/(["\\])/g, '\\$1') + '"' : '') + ')'
 }
 
+// Fractions of the original raster in ten-thousandths. Image bytes never change.
+export type Crop={x:number;y:number;w:number;h:number}
+export function cropComment(crop?:Crop) {
+  return crop?'\n<!-- facet-crop: '+[crop.x,crop.y,crop.w,crop.h].join(' ')+' -->':''
+}
 export function figureFields(raw: string) {
+  const mark=/\n<!-- facet-crop: (\d{1,5}) (\d{1,5}) (\d{1,5}) (\d{1,5}) -->$/.exec(raw)
+  let crop:Crop|undefined
+  if (mark) {
+    const [x,y,w,h]=mark.slice(1).map(Number)
+    if (!w || !h || x+w>10000 || y+h>10000) return
+    crop={x,y,w,h}
+    raw=raw.slice(0,mark.index)
+  }
   const match = /^!\[((?:\\.|[^\]\\])*)\]\((\S+?)(?: "((?:\\.|[^"\\])*)")?\)(?:\n<!-- width:(\d+) -->)?$/.exec(raw)
   if (!match) return
   const key = imageKey(match[2])
   if (!key) return
-  return { key, caption:match[1].replace(/\\(.)/g,'$1'), credit:(match[3] || '').replace(/\\(.)/g,'$1'),
+  return { key, crop, caption:match[1].replace(/\\(.)/g,'$1'), credit:(match[3] || '').replace(/\\(.)/g,'$1'),
     width: Math.min(100,Math.max(25,Number(match[4]) || 100)) }
 }
 

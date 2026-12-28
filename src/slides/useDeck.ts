@@ -3,107 +3,83 @@ import { download } from '../core/export'
 import { parseDeck, type Frame } from './markdown'
 import { blank, sample } from './templates'
 import { copyLibrary, entryFor, picturesFor, writeEntry, type DocumentEntry } from './library'
-import { copyPages, type PageCopy } from './reuse'
+import { copyPages, pasteClip, type Clip, type PageCopy } from './reuse'
 import { addRaster, libraryBytes, total, bundle, draftImages, imageKey, linkedImages, openBundle, referencedAssets, references, type Assets } from './assets'
 
-const draftKey = 'facet-slides-v2'
+import {librarySession, persist, push, restore, session, tabTitle, type Session} from './sessions'
+
 const fileLimit = 4 * 1024 * 1024
-type Current = { source: string; name?: string; token?: string }
-
-function restore() {
-  try {
-    const draft = JSON.parse(localStorage.getItem(draftKey) || 'null')
-    if (typeof draft?.source === 'string') {
-      return { source: draft.source as string, index: Number.isInteger(draft.index) ? draft.index as number : 0,
-        project: String(draft.project || '') }
-    }
-  } catch { /* Storage may be disabled. Explicit save remains available. */ }
-  return { source: sample, index: 0, project:'' }
-}
-function persist(frame: Frame, project:string) {
-  try {
-    localStorage.setItem(draftKey, JSON.stringify({...frame,project}))
-    return true
-  } catch { return false }
-}
-
-type Revision=Frame & {added?:Assets}
-function push(stack: Revision[], frame: Revision) {
-  stack.push(frame)
-  let size = 0
-  for (let i = stack.length - 1; i >= 0; i--) {
-    size += stack[i].source.length
-    if (i < stack.length - 80 || size > 8_000_000 && i < stack.length - 1) {
-      stack.splice(0, i + 1)
-      break
-    }
-  }
-}
 
 export function useDeck() {
-  const [initial] = useState(restore)
-  const [frame, setFrame] = useState<Frame>(initial)
-  const project = useRef(initial.project || crypto.randomUUID())
-  const created = useRef(Date.now())
-  const stored = useRef<{id:string;source:string;images:Assets}|undefined>(undefined)
+  const [workspace,setWorkspace]=useState(restore)
+  const {tabs,project}=workspace
+  function setTabs(next:Session[] | ((tabs:Session[])=>Session[])) {
+    setWorkspace(prev=>({...prev,tabs:typeof next==='function'?next(prev.tabs):next}))
+  }
+  const current=tabs.find(tab=>tab.id===project)!
+  const {deck,images,imageDirty,file,history,storage}=current
+  const {source}=deck
+  function update(changes:Partial<Session>) {
+    setTabs(previous=>previous.map(tab=>tab.id===project?{...tab,...changes}:tab))
+  }
+  function setFrame(frame:Frame) {
+    update({deck:frame.source===source?deck:parseDeck(frame.source),index:frame.index,selection:undefined})
+  }
   const writing = useRef(Promise.resolve(true))
   const [libraryError,setLibraryError] = useState(false)
-  const [images,setImages] = useState<Assets>({})
   const [imageError,setImageError] = useState(false)
-  const [imageDirty,setImageDirty] = useState(false)
-  const [restoring,setRestoring] = useState(!!initial.project)
-  const [file, setFile] = useState<Current>(() => ({ source: frame.source === sample ? sample : '\0' }))
+  const restoring=workspace.recover
   const [error, setError] = useState('')
   const [draftFailed, setDraftFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
-  const { source } = frame
-  const deck = useMemo(() => parseDeck(source), [source])
-  const index = Math.min(Math.max(frame.index, 0), deck.pages.length - 1)
+  const index = Math.min(Math.max(current.index, 0), deck.pages.length - 1)
   const dirty = source !== file.source || imageDirty
   const refs = useMemo(() => references(deck),[deck])
   const missing = [...refs.keys()].filter(key => !Object.hasOwn(images,key))
-  const history = useRef<{ past: Revision[]; future: Revision[]; key?: string; time: number }>({ past: [], future: [], time: 0 })
   const desktop = window.facetDesktop
-
+  const order=JSON.stringify(tabs.map(t=>[t.id,tabTitle(t)]))
   useEffect(() => {
-    setDraftFailed(!persist({ source, index },project.current))
-  }, [source, index, file])
+    if (!restoring) setDraftFailed(!persist({source,index},project,tabs))
+  }, [source,index,project,order,restoring])
   useEffect(() => {
-    if (!initial.project) return
+    if (!restoring) return
     async function recover() {
-      const entry = await entryFor(initial.project)
-      const value = await picturesFor(initial.project) ?? await draftImages(initial.project)
-      if (project.current !== initial.project) return
-      created.current=entry?.created ?? entry?.updated ?? Date.now()
-      if (entry?.trashed) project.current = crypto.randomUUID()
-      else if (entry?.source===initial.source) stored.current={id:initial.project,source:initial.source,images:value}
-      setImages(value)
+      const id=project
+      const entry=await entryFor(id)
+      const value=await picturesFor(id) ?? await draftImages(id)
+      storage.created=entry?.created ?? entry?.updated ?? Date.now()
+      if (entry?.trashed) {
+        const fresh=crypto.randomUUID()
+        setWorkspace({project:fresh,recover:false,tabs:tabs.map(t=>t.id===id?{...t,images:value,id:fresh}:t)})
+      } else {
+        if (entry?.source===source) storage.saved={source,images:value}
+        update({images:value})
+      }
     }
-    recover().catch(() => setImageError(true)).finally(() => setRestoring(false))
-  },[initial])
+    recover().catch(() => setImageError(true)).finally(()=>setWorkspace(prev=>({...prev,recover:false})))
+  },[])
   useEffect(()=>{
     if (restoring || imageError) return
-    const id = project.current
-    const previous = stored.current?.id===id ? stored.current : undefined
+    const previous=storage.saved
     if (!previous && !file.name && (source===sample || source===blank) && !Object.keys(images).length) return
     if (previous?.source===source && previous.images===images) return
-    const record = {id,source,images}
-    stored.current=record
-    const entry = {id,source,created:created.current,updated:Date.now(),filename:file.name}
+    const record={source,images}
+    storage.saved=record
+    const entry={id:project,source,created:storage.created,updated:Date.now(),filename:file.name}
     // A pending image write must finish before the next text-only save can rely on it.
     writing.current=writing.current.then(ok=>writeEntry(entry,
       ok && previous?.images===images ? undefined : images)).then(()=>{
-        if (id===project.current) setLibraryError(false)
+        setLibraryError(false)
         return true
       },()=>{
-        if (stored.current===record) stored.current=undefined
-        if (id===project.current) setLibraryError(true)
+        if (storage.saved===record) storage.saved=undefined
+        setLibraryError(true)
         return false
       })
-  },[source,images,restoring,file,imageError])
+  },[source,images,restoring,file,imageError,storage])
   function updateImages(next:Assets) {
-    setImages(next)
+    update({images:next})
     setImageError(false)
   }
   const paths = JSON.stringify(missing.filter(key => imageKey(key)))
@@ -127,7 +103,7 @@ export function useDeck() {
   }, [notice])
 
   function change(next: Frame, key?: string, added?:Assets) {
-    const h = history.current
+    const h = history
     if (next.source !== source) {
       const now = Date.now()
       if (!key || h.key !== key || now - h.time > 850) push(h.past, {source, index,added})
@@ -143,9 +119,10 @@ export function useDeck() {
     setBusy(true)
     try {
       await flush()
-      const id=project.current
-      await writeEntry({id,source:nextSource,created:created.current,updated:Date.now(),filename:file.name},nextImages)
-      stored.current={id,source:nextSource,images:nextImages}
+      const id=project
+      await writeEntry({id,source:nextSource,created:storage.created,updated:Date.now(),filename:file.name},nextImages)
+      storage.saved={source:nextSource,images:nextImages}
+      writing.current=Promise.resolve(true)
       setLibraryError(false)
     } catch {
       throw new Error('页面和图片未能一起保存。当前文稿已保留，请检查本机存储空间。')
@@ -153,9 +130,8 @@ export function useDeck() {
       setBusy(false)
     }
   }
-  async function insertCopies(copies:PageCopy[]) {
+  async function insert(next:Frame & {added:Assets},message:string) {
     if (busy || restoring || imageError) throw new Error('当前图片库尚未就绪，请稍后重试。')
-    const next=copyPages(deck,index,images,copies)
     const keys=Object.keys(next.added)
     if (keys.length) {
       const nextImages={...images,...next.added}
@@ -164,10 +140,22 @@ export function useDeck() {
     }
     change({source:next.source,index:next.index},undefined,keys.length?next.added:undefined)
     setError('')
-    setNotice('已插入 '+copies.length+' 页'+(keys.length?' · 新增 '+keys.length+' 张图片':''))
+    setNotice(message+(keys.length?' · 新增 '+keys.length+' 张图片':''))
+  }
+  function insertCopies(copies:PageCopy[]) {
+    return insert(copyPages(deck,index,images,copies),'已插入 '+copies.length+' 页')
+  }
+  async function paste(clip:Clip,block:number,after=index) {
+    try {
+      const next=pasteClip(deck,after,images,clip,block)
+      await insert(next,clip.kind==='page'?'已粘贴幻灯片':'已粘贴组件')
+      const indices=next.indices
+      update({editing:next.editing,focusField:false,selection:indices.length>1?
+        {kind:clip.kind==='page'?'pages':'blocks',indices,anchor:indices[0]}:undefined})
+    } catch (e) {setError((e as Error).message)}
   }
   async function undo(redo = false) {
-    const h = history.current
+    const h = history
     const from=redo?h.future:h.past
     const entry=from.at(-1)
     if (!entry) return
@@ -195,26 +183,6 @@ export function useDeck() {
     setNotice('')
     setFrame({source:entry.source,index:entry.index})
   }
-  function replace(doc: Current, next:Assets = {},id:string=crypto.randomUUID()) {
-    history.current = { past: [], future: [], time: 0 }
-    project.current = id
-    created.current = Date.now()
-    stored.current=undefined
-    setLibraryError(false)
-    updateImages(next)
-    setImageDirty(false)
-    setFile(doc)
-    setFrame({ source: doc.source, index: 0 })
-    setError('')
-    setNotice('')
-  }
-  async function resume(entry:DocumentEntry) {
-    const media = await picturesFor(entry.id) || {}
-    replace({source:entry.source},media,entry.id)
-    created.current=entry.created ?? entry.updated
-    stored.current={id:entry.id,source:entry.source,images:media}
-    setNotice('已打开本机文稿 · 保存可另存到文件')
-  }
   async function flush() {
     let current
     do {
@@ -223,9 +191,98 @@ export function useDeck() {
     } while (current!==writing.current)
     return current
   }
-  async function mayReplace() {
-    return !busy && !restoring && ((await flush() && !imageError) || !dirty ||
-      window.confirm('文稿库写入失败，继续将替换本机草稿，确认继续？'))
+  // Only the foreground tab can be edited. Settle its writes before changing
+  // the active library ID, so closing or switching cannot orphan an image write.
+  async function transition(action:()=>Promise<void>,removed=false) {
+    if (busy || restoring) return
+    setBusy(true)
+    setError('')
+    try {
+      if (!removed && (!await flush() || imageError)) throw new Error('文稿库写入失败。已保留当前标签页，请先保存到文件并检查文稿库。')
+      await action()
+    } catch (e) {setError((e as Error).message)}
+    finally {setBusy(false)}
+  }
+  function activate(next:Session,items:Session[]=tabs) {
+    history.key=undefined
+    next={...next,focusField:false}
+    const updated=items.some(t=>t.id===next.id)?items.map(t=>t.id===next.id?next:t):[...items,next]
+    setWorkspace({project:next.id,tabs:updated,recover:false})
+    setImageError(false)
+    setLibraryError(false)
+    setNotice('')
+  }
+  async function loadTab(tab:Session) {
+    if (!tab.bookmark) return tab
+    const entry=await entryFor(tab.id)
+    if (!entry || entry.trashed) throw new Error('此文稿已移出文稿库，请关闭该标签页。')
+    return librarySession(entry,await picturesFor(entry.id) || {},tab.index)
+  }
+  function switchTab(id:string) {
+    const tab=tabs.find(t=>t.id===id)
+    if (!tab || id===project) return
+    return transition(async()=>activate(await loadTab(tab)))
+  }
+  function create(source:string) {
+    return transition(async()=>activate(session({source})))
+  }
+  async function resume(entry:DocumentEntry) {
+    const tab=tabs.find(t=>t.id===entry.id)
+    if (tab) return switchTab(entry.id)
+    await transition(async()=>{
+      activate(librarySession(entry,await picturesFor(entry.id) || {}))
+      setNotice('已打开本机文稿 · 保存可另存到文件')
+    })
+  }
+  async function closeTab(id:string,removed=false) {
+    const at=tabs.findIndex(t=>t.id===id)
+    if (at<0 || busy || restoring) return
+    const closing=tabs[at]
+    if (!removed && closing.file.token && (closing.imageDirty || closing.deck.source!==closing.file.source) &&
+        !window.confirm('「'+tabTitle(closing)+'」有修改尚未写回外部文件。关闭后修改会保留在文稿库中。确认关闭标签页？')) return
+    const release=()=>{
+      const token=tabs[at].file.token
+      if (token) void desktop?.releaseSlides(token)
+    }
+    if (id!==project) {
+      setTabs(items=>items.filter(t=>t.id!==id))
+      release()
+      return
+    }
+    await transition(async()=>{
+      const remaining=tabs.filter(t=>t.id!==id)
+      const neighbor=remaining[at] || remaining[at-1]
+      let next:Session
+      try {next=neighbor ? await loadTab(neighbor) : session({source:blank})}
+      catch (e) {
+        if (!removed) throw e
+        next=session({source:blank})
+        setError((e as Error).message)
+      }
+      activate(next,remaining)
+      release()
+    },removed)
+  }
+  function moveTab(id:string,to:string) {
+    const from=tabs.findIndex(t=>t.id===id), at=tabs.findIndex(t=>t.id===to)
+    if (from<0 || at<0 || from===at) return
+    const next=tabs.slice()
+    next.splice(at,0,...next.splice(from,1))
+    setTabs(next)
+  }
+  // Library renames and category changes also affect open background tabs.
+  function syncEntries(entries:DocumentEntry[]) {
+    const changed=new Map(entries.map(entry=>[entry.id,entry.source]))
+    setTabs(items=>items.map(tab=>{
+      const text=changed.get(tab.id)
+      if (text===undefined || text===tab.deck.source && !tab.bookmark) return tab
+      const deck=parseDeck(text)
+      if (tab.bookmark) return {...tab,bookmark:{...tab.bookmark,title:tabTitle({...tab,deck,bookmark:undefined})}}
+      const past=tab.history.past.slice()
+      push(past,{source:tab.deck.source,index:tab.index})
+      return {...tab,deck,editing:undefined,selection:undefined,history:{past,future:[],time:0},
+        storage:{...tab.storage,saved:{source:text,images:tab.images}}}
+    }))
   }
   async function moveLibrary(id:string,progress:(done:number,total:number)=>void) {
     if (busy || restoring || imageError) throw new Error('当前文稿尚未恢复，请先检查图片和文稿库。')
@@ -237,7 +294,7 @@ export function useDeck() {
   }
   function canLeave(saved=!libraryError) {
     if (busy) return false
-    if (persist({source, index},project.current) && !imageError && saved) return true
+    if (persist({source,index},project,tabs) && !imageError && saved) return true
     return !dirty || window.confirm('无法保存本机草稿，离开将丢失未保存内容。仍然离开？')
   }
   useEffect(() => {
@@ -252,36 +309,36 @@ export function useDeck() {
     return () => window.removeEventListener('beforeunload', warn)
   })
 
-  async function open(browserFile?: File) {
-    if (busy) return false
-    setBusy(true)
-    setError('')
-    try {
+  async function open(browserFile?:File) {
+    await transition(async()=>{
       if (browserFile) {
         if (/\.zip$/i.test(browserFile.name)) {
           const {images, ...doc} = await openBundle(browserFile)
-          replace(doc,images)
-          return true
+          activate(session(doc,images))
+          return
         }
         if (!/\.(md|markdown)$/i.test(browserFile.name) || browserFile.size > fileLimit) {
           throw new Error('请选择不超过 4 MB 的 Markdown 文件。')
         }
         const text = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(await browserFile.arrayBuffer())
         if (text.includes('\0')) throw new Error('请选择 UTF-8 文本文件。')
-        replace({ source: text, name: browserFile.name })
+        activate(session({ source: text, name: browserFile.name }))
       } else if (desktop) {
         const doc = await desktop.openSlides()
-        if (!doc) return false
+        if (!doc) return
         if ('error' in doc) throw new Error(doc.error)
-        const keys = [...references(parseDeck(doc.source)).keys()].filter(key => imageKey(key))
-        const next = keys.length ? await linkedImages(await desktop.slideImages({token:doc.token,refs:keys})) : {}
-        replace(doc,next)
-      } else return false
-      return true
-    } catch (e) {
-      setError((e as Error).message)
-      return false
-    } finally { setBusy(false) }
+        const existing=tabs.find(t=>t.file.token===doc.token)
+        if (existing) {activate(existing);return}
+        try {
+          const keys = [...references(parseDeck(doc.source)).keys()].filter(key => imageKey(key))
+          const next = keys.length ? await linkedImages(await desktop.slideImages({token:doc.token,refs:keys})) : {}
+          activate(session(doc,next))
+        } catch(e) {
+          void desktop.releaseSlides(doc.token)
+          throw e
+        }
+      }
+    })
   }
 
   async function importImages(files:File[], relink?:string) {
@@ -297,7 +354,7 @@ export function useDeck() {
         keys.push(result.key)
       }
       updateImages(next)
-      if (relink) setImageDirty(true)
+      if (relink) update({imageDirty:true})
       return keys
     } catch (e) { setError((e as Error).message) }
     finally { setBusy(false) }
@@ -314,29 +371,32 @@ export function useDeck() {
       if (new Blob([source]).size > fileLimit) throw new Error('Markdown 文件超过 4 MB，请拆分文稿。')
       const used = referencedAssets(refs,images)
       if (desktop) {
-        const result = await desktop.saveSlides({ source, name, token: asCopy ? undefined : file.token, images:used })
+        const result = await desktop.saveSlides({ source, name, token:file.token, asCopy, images:used })
         if (!result) return
         if ('error' in result) throw new Error(result.error)
         if ('conflict' in result) throw new Error('文件已在外部更改。已保留原件，请另存为新文件。')
-        setFile({ source, ...result })
+        update({file:{ source, ...result }})
         setNotice('已保存 ' + result.name)
       } else if (Object.keys(used).length) {
         download(await bundle(name,source,used),name+'.zip','application/zip')
-        setFile({source,name:name+'.md'})
+        update({file:{source,name:name+'.md'}})
         setNotice('已下载 Markdown 与图片项目包')
       } else {
         download(new TextEncoder().encode(source), name + '.md', 'text/markdown;charset=utf-8')
-        setFile({ source, name: name + '.md' })
+        update({file:{ source, name: name + '.md' }})
         setNotice('已发起 Markdown 下载')
       }
-      history.current.key = undefined
-      setImageDirty(false)
+      history.key = undefined
+      update({imageDirty:false})
     } catch (e) { setError((e as Error).message) }
     finally { setBusy(false) }
   }
-  return { deck, index, change, undo, replace, mayReplace, canLeave, open, save, busy:busy || restoring, file, dirty,
-    images, refs, missing, importImages, insertCopies, resume, project:project.current, libraryError,
+  return { deck, index, change, undo, create, switchTab, closeTab, moveTab, syncEntries,
+    tabs:tabs.map(t=>({id:t.id,title:tabTitle(t),modified:!!t.file.token && (t.file.source!==t.deck.source || t.imageDirty)})),
+    editor:current,setEditor:(value:Partial<Pick<Session,'view'|'editing'|'panel'|'focusField'|'selection'>>)=>update(value),
+    open, save, paste, setNotice, busy:busy || restoring, file, dirty,
+    images, refs, missing, importImages, insertCopies, resume, project, libraryError,
     flush,moveLibrary,
-    canUndo: history.current.past.length > 0, canRedo: history.current.future.length > 0,
+    canUndo: history.past.length > 0, canRedo: history.future.length > 0,
     error, setError, notice, draftFailed:draftFailed || imageError }
 }

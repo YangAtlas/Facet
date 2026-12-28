@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Trash2, X, Check, ArrowDown, ArrowUp, ImagePlus, Repeat2, Plus, AlignLeft, AlignCenter, AlignRight, Columns2, Rows2, PanelRightOpen, RotateCcw } from 'lucide-react'
+import { Copy, Trash2, X, Check, ArrowDown, ArrowUp, ImagePlus, Repeat2, Plus, AlignLeft, AlignCenter, AlignRight, Columns2, Rows2, PanelRightOpen, RotateCcw } from 'lucide-react'
 import { type Span, slice } from './markdown'
 import { directive, group } from './catalog'
 import { ComponentShelf } from './ComponentShelf'
 import { icons, semanticItems, accentValue, palette } from './symbols'
-import { figureFields, figureLink, type Assets } from './assets'
+import { CropDialog } from './CropDialog'
+import { figureFields, figureLink, cropComment, type Assets } from './assets'
 import { scaledBlock, minScale, maxScale, widthOf, alignmentOf, minWidth, minHeight, maxHeight, minColumn, originalSize, type BlockStyle } from './scale'
 import type { Placement } from './flow'
 
@@ -79,12 +80,14 @@ function ItemEditor({text,change,tasks}:{text:string;change:(s:string)=>void;tas
   </div>
 }
 
-function Picture({field, images, pick, onChange}:{field:Field; images:Assets;pick:PickImage;onChange:(value:string)=>void}) {
+function Picture({field, images, pick, onChange}:{field:Field; images:Assets;pick:PickImage;onChange:(value:string,atomic?:boolean)=>void}) {
+  const [cropping,setCropping]=useState(false)
   const figure = figureFields(field.value)
   const {key = '',caption = '',credit = '',width = 100} = figure || {}
   function update(changes:Partial<NonNullable<typeof figure>>) {
-    const f = {key,caption,credit,width,...changes}
-    onChange(field.replace(figureLink(f.key,f.caption,f.credit) + (f.width < 100 ? '\n<!-- width:'+f.width+' -->' : '')))
+    const f = {key,caption,credit,width,crop:figure?.crop,...changes}
+    const text=figureLink(f.key,f.caption,f.credit) + (f.width < 100 ? '\n<!-- width:'+f.width+' -->' : '') + cropComment(f.crop)
+    onChange(field.replace(text),'crop' in changes || 'key' in changes)
   }
   return <div className="sd-picture">
     <strong>{field.label}</strong>
@@ -92,6 +95,12 @@ function Picture({field, images, pick, onChange}:{field:Field; images:Assets;pic
     <button className="sd-upload" onClick={() => pick(([path]) => update({key:path}))}>
       <ImagePlus size={15}/>{key ? '更换图片' : '选择图片'}
     </button>
+    {images[key] && <div className="sd-crop-tools">
+      <button onClick={()=>setCropping(true)}>裁剪图片</button>
+      {figure?.crop && <button onClick={()=>update({crop:undefined})}>还原裁剪</button>}
+      {cropping && <CropDialog src={images[key]} initial={figure?.crop}
+        apply={crop=>update({crop})} close={()=>setCropping(false)}/>}
+    </div>}
     {!!Object.keys(images).length && <select aria-label={field.label+'资源'} value={images[key]?key:''}
       onChange={e => update({key:e.target.value})}>
       <option disabled value="">从图片库选择</option>
@@ -164,8 +173,9 @@ function TableEditor({text,change}:GridProps) {
 
 type Props = {
   source:string; editing:Span; images:Assets; pick:PickImage
-  onChange:(value:string)=>void; onDone:()=>void
+  onChange:(value:string,atomic?:boolean)=>void; onDone:()=>void; copy:()=>void; focusField?:boolean
   onResize:(changes:Partial<BlockStyle>,key?:string)=>void
+  layout:(action:'auto'|'free')=>void
   index:number; row?:Placement; addRight:(value:string)=>void
   splitRow:(right:number,ratio?:number)=>void; remove:()=>void
   move:(direction:number)=>void; first:boolean; last:boolean
@@ -185,7 +195,7 @@ function LayoutTools({style,props,choose}:{style:BlockStyle;props:Props;choose:(
       {alignments.map(({value,label,Icon})=><button key={value} aria-label={label} title={label}
         aria-pressed={alignmentOf(style)===value} onClick={()=>onResize({align:value})}><Icon size={15}/>{label}</button>)}
     </div>
-    {row && (row.split ? <>
+    {row && !style.free && (row.split ? <>
       <div className="sd-arrange">
         <button onClick={()=>move(index===row.start?1:-1)}><Repeat2 size={14}/>交换左右</button>
         <button onClick={()=>splitRow(row.start+1)}><Rows2 size={14}/>拆成两行</button>
@@ -197,7 +207,7 @@ function LayoutTools({style,props,choose}:{style:BlockStyle;props:Props;choose:(
       {row.previous && <button onClick={()=>splitRow(index,50)}><Columns2 size={14}/>与上一个并排</button>}
       {row.next && !row.previous && <button onClick={()=>splitRow(index+1,50)}><Columns2 size={14}/>与下一个并排</button>}
     </div>)}
-    <label>宽度<input type="range" aria-label="组件宽度" min={minWidth} max={100} value={width}
+    <label>宽度<input type="range" aria-label="组件宽度" min={style.free?3:minWidth} max={100} value={width}
       onChange={e=>onResize({width:e.target.valueAsNumber,align:alignmentOf(style)},'width')}/><span>{width}%</span></label>
     <label>高度<input type="range" aria-label="组件高度" min={minHeight-1} max={maxHeight} value={height ?? minHeight-1}
       aria-valuetext={height?height+' 像素':'自动'} onChange={e=>onResize({height:e.target.valueAsNumber<minHeight?undefined:e.target.valueAsNumber},'height')}/>
@@ -232,8 +242,16 @@ export function Inspector(props:Props) {
     <ComponentShelf onAdd={addRight} disabled={false} upload={()=>pick(([key])=>addRight(figureLink(key)))}/>
   </>
   return <div className="sd-inspector">
-    <div className="sd-row"><h3>编辑组件</h3><button aria-label="关闭组件编辑" onClick={onDone}><X size={16}/></button></div>
+    <div className="sd-row"><h3>编辑组件</h3>
+      <button className="sd-copy-component" title="复制组件" disabled={props.index<0} onClick={props.copy}><Copy size={14}/>复制组件</button>
+      <button aria-label="关闭组件编辑" onClick={onDone}><X size={16}/></button></div>
+    <div className="sd-align sd-mode-select">
+      <button aria-pressed={!style.free} disabled={props.index<0} onClick={()=>props.layout('auto')}>自动布局</button>
+      <button aria-pressed={!!style.free} disabled={props.index<0} onClick={()=>props.layout('free')}>自由定位</button>
+    </div>
     <div className="sd-properties">
+    <div className="sd-edit-help">Shift 连选 · Ctrl / ⌘ 多选组件</div>
+    {style.free && <div className="sd-position">拖动组件或用方向键微调 <span>X {style.free.x}　Y {style.free.y}</span></div>}
     {info?.kind.startsWith('figure-') && <button onClick={() =>
       onChange(group(info.kind==='figure-left'?'figure-right':'figure-left',...info.parts))}><Repeat2 size={15}/>交换图文位置</button>}
     {info?.kind==='columns' && <label>左栏宽度 · {info.ratio}%
@@ -277,7 +295,7 @@ export function Inspector(props:Props) {
           {['趋势图数据','研究步骤'].includes(label) && <SeriesEditor text={value} workflow={label==='研究步骤'}
             change={v => onChange(replace(v))}/>}
           <label>{label}
-            <textarea autoFocus={i === 0 && !table} aria-label={label} value={value} rows={table ? 3 : items.length>1 ? 5 : 9}
+            <textarea autoFocus={props.focusField && i === 0 && !table} aria-label={label} value={value} rows={table ? 3 : items.length>1 ? 5 : 9}
               onFocus={e => e.target.select()} onChange={e => onChange(replace(e.target.value))}/>
             {help && <small>{help}</small>}
           </label>

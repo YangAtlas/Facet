@@ -1,0 +1,71 @@
+.sd-surface {position:relative}
+.sd-block-row.sd-detached {display:contents}
+.sd-block-slot.sd-floating {
+  position:absolute; z-index:1; display:grid; grid-area:auto!important;
+  align-self:start; justify-self:start;
+}
+.sd-editable .sd-floating .sd-block-body {cursor:move; touch-action:none; user-select:none}
+.sd-editable .sd-floating img { -webkit-user-drag:none; }
+.sd-editable .sd-floating .sd-block.sd-chosen {outline-color:var(--accent)}
+.sd-app .sd-floating .sd-block .sd-resize {left:auto;right:0;bottom:0;cursor:nwse-resize}
+.sd-floating .sd-block[data-align=right] .sd-resize svg {transform:none}
+.sd-surface > .sd-selection-box {
+  position:absolute; z-index:3; pointer-events:none; min-height:0;
+  outline:2px solid var(--accent); outline-offset:7px; border-radius:3px;
+}
+.sd-app .sd-slide .sd-group-resize {
+  position:absolute; right:0;bottom:0; pointer-events:auto; padding:0;
+  width:24px;height:24px;color:white;background:var(--accent);border:2px solid white;
+  cursor:nwse-resize;touch-action:none;
+}
+.sd-app .sd-slide .sd-group-resize:hover {color:white; background:var(--navy)}
+.sd-mode-select {flex:none}
+.sd-edit-help {text-align:center;color:var(--sub);font-size:11px;padding-bottom:9px}
+.sd-app [inert] {cursor:progress}
+.sd-position {display:grid;gap:3px;margin:0 0 12px;color:var(--sub);font-size:12px}
+.sd-position span {color:var(--leaf);font:11px ui-monospace,monospace}
+.sd-app .sd-thumbs button[aria-pressed=true] .sd-frame { outline:2px solid var(--leaf); outline-offset:2px }
+.sd-app .sd-thumbs button[aria-pressed=true]:not([aria-current]) .sd-frame {outline-color:#86a5d5}
+.sd-app .sd-thumbs button[aria-pressed=true] > span {color:var(--leaf);font-weight:600}
+.sd-multi {display:flex;flex-direction:column;gap:8px;overflow:auto}
+.sd-multi p {color:var(--sub);font-size:12px;line-height:1.75;margin-bottom:6px}
+.sd-multi > button:not(.sd-accent) {justify-content:flex-start;gap:10px}
+.sd-multi .sd-arrange {margin:2px 0}
+.sd-toolbar .sd-brush[aria-pressed=true] {background:var(--tint);color:var(--leaf)}
+.sd-painting .sd-slide .sd-block .sd-block-body {cursor:crosshair}
+.sd-painting .sd-block:hover {outline:3px dashed var(--leaf)}
+.sd-paint-hint {position:absolute;top:-24px;color:var(--leaf);font-size:12px;background:var(--tint);padding:2px 10px;border-radius:4px;z-index:4;pointer-events:none}
+@media(max-width:1340px){.sd-toolbar .sd-clip-label{display:none}}
+@media(max-width:1100px){.sd-paint-hint{top:-14px}}
+.sd-picture .sd-crop-tools {display:flex;gap:4px;margin:4px 0 10px}
+.sd-picture .sd-crop-tools button {flex:1;color:var(--leaf);padding:5px;font-size:12px;border:1px solid var(--line)}
+.sd-crop-dialog {width:min(650px,95vw);border:none;border-radius:14px;color:var(--ink);padding:18px 22px;box-shadow:0 25px 80px #19253b38}
+.sd-crop-dialog::backdrop {background:#12294866}
+.sd-crop-dialog footer,.sd-crop-ratios {display:flex;gap:5px;align-items:center;font-size:12px;flex-wrap:wrap}
+.sd-crop-dialog footer {margin-top:14px;justify-content:flex-end}
+.sd-crop-dialog footer span {margin-right:auto;color:var(--sub)}
+.sd-crop-ratios {margin:6px 0 12px}
+.sd-crop-ratios button {padding:6px 12px}
+.sd-crop-ratios button:last-child {margin-left:auto}
+.sd-crop-ratios button[aria-pressed=true] {color:var(--leaf);background:var(--tint);font-weight:600}
+.sd-crop-board {display:flex;align-items:center;justify-content:center;background:#e6ebf3;padding:20px;border-radius:7px;min-height:200px}
+.sd-crop-board > div {position:relative;max-width:100%;overflow:hidden;user-select:none;line-height:0}
+.sd-crop-board img {display:block;max-width:100%;max-height:48vh;width:auto;height:auto;min-width:0}
+.sd-crop-box {position:absolute;cursor:move;touch-action:none;box-shadow:0 0 0 2000px #08132996;outline:2px solid white;outline-offset:-2px;
+  background:linear-gradient(90deg,transparent 33%,#ffffff99 33%,#ffffff99 calc(33% + 1px),transparent calc(33% + 1px),transparent 66%,#ffffff99 66%,#ffffff99 calc(66% + 1px),transparent calc(66% + 1px)),
+  linear-gradient(transparent 33%,#ffffff99 33%,#ffffff99 calc(33% + 1px),transparent calc(33% + 1px),transparent 66%,#ffffff99 66%,#ffffff99 calc(66% + 1px),transparent calc(66% + 1px))}
+.sd-crop-box i {position:absolute;width:14px;height:14px;border:2px solid white;background:var(--leaf);cursor:nwse-resize}
+.sd-crop-box [data-edge^=n] {top:0}
+.sd-crop-box [data-edge^=s] {bottom:0}
+.sd-crop-box [data-edge$=w] {left:0}
+.sd-crop-box [data-edge$=e] {right:0}
+.sd-crop-box :is([data-edge=sw],[data-edge=ne]) {cursor:nesw-resize}
+
+/* The viewport crops the source pixels. The original raster is still the only asset. */
+.sd-crop-wrap {--max-crop:335px;display:grid;place-items:center;min-width:0;grid-template-columns:minmax(0,1fr)}
+.sd-figure:has(small) .sd-crop-wrap {--max-crop:298px}
+.sd-gallery-4 .sd-figure .sd-crop-wrap {--max-crop:138px}
+.sd-cropped {position:relative;overflow:hidden;width:min(100%,calc(var(--max-crop)*var(--crop-ratio,1)));aspect-ratio:var(--crop-ratio,1)}
+.sd-slide .sd-figure .sd-cropped img {position:absolute;max-height:none;max-width:none;object-fit:fill;display:block}
+.sd-block[data-height] .sd-block-body > .sd-figure .sd-crop-wrap {container-type:size;min-height:18px;flex:1 1 0px}
+.sd-block[data-height] .sd-block-body > .sd-figure .sd-cropped {--max-crop:100cqh}

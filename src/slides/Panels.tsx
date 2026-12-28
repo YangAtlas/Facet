@@ -1,7 +1,7 @@
 import { useState, type RefObject } from 'react'
 import { ArchiveRestore, ChevronRight, FilePlus2, ImagePlus, Layers, X, BookmarkPlus, Trash2 } from 'lucide-react'
 import { layouts, type Layout } from './catalog'
-import { parseDeck, setMeta, slice, type Deck, type MetaKey } from './markdown'
+import { parseDeck, setMeta, slice, type SlideOptions, type Deck, type MetaKey } from './markdown'
 import { type Assets, imageKey, imageBytes, libraryBytes } from './assets'
 import { Slide } from './Slide'
 import type { PickImage } from './Inspector'
@@ -31,10 +31,11 @@ type Props = {
   deck:Deck; index:number; images:Assets; refs:Map<string,number[]>; missing:string[]
   onAdd:(v:string)=>void; pick:PickImage; insertImages:(keys:string[])=>void
   position:RefObject<number>; newDeck:()=>void; onLayout:(layout:Layout)=>void; onError:(message:string)=>void
-  select:(index:number)=>void; tab:string; setTab:(name:string)=>void
+  configure:(options:SlideOptions)=>void; presenter:()=>void
+  busy:boolean; select:(index:number)=>void; tab:string; setTab:(name:string)=>void
 }
 
-export function Panels({position,deck,index,images,refs,missing,onAdd,pick,insertImages,newDeck,onLayout,onError,select,tab,setTab}:Props) {
+export function Panels({configure,presenter,busy,position,deck,index,images,refs,missing,onAdd,pick,insertImages,newDeck,onLayout,onError,select,tab,setTab}:Props) {
   const [custom,setCustom] = useState(savedLayouts)
   const page = deck.pages[index]
   const used = page.blocks.length > 0
@@ -51,10 +52,30 @@ export function Panels({position,deck,index,images,refs,missing,onAdd,pick,inser
     update([...custom,{name:name.trim(),title:page.title?.value || '',body}])
   }
   return <>
-    <nav className="sd-tabs">{['组件','版式','图片库'].map(t =>
+    <nav className="sd-tabs">{['组件','版式','图片库','演讲'].map(t =>
       <button key={t} aria-pressed={tab===t} onClick={() => setTab(t)}>{t}{t==='图片库' && missing.length>0 && ' · '+missing.length}</button>
     )}</nav>
-    {tab==='组件' && <ComponentShelf onAdd={onAdd} position={position} disabled={!!deck.issue} upload={() => pick(insertImages)}/>}
+    {tab==='演讲' && <section className="sd-talk">
+      <h3>第 {index+1} 页 · 演讲设置</h3>
+      <label>显示方式
+        <select aria-label="显示方式" disabled={!!deck.issue} value={page.options?.reveal || ''}
+          onChange={e=>configure({reveal:(e.target.value || undefined) as SlideOptions['reveal']})}>
+          <option value="">整页显示</option><option value="blocks">逐个组件</option><option value="items">逐条显示</option>
+        </select>
+      </label>
+      {page.options?.reveal && <p>首步直接显示。按空格或 → 继续，← 回看。{page.options.reveal==='items' && '列表、流程和推导等会分步展开。'}</p>}
+      <label className="sd-backup-toggle"><input type="checkbox" disabled={!!deck.issue} checked={!!page.options?.backup}
+        onChange={e=>configure({backup:e.target.checked})}/>设为备用页</label>
+      <p>顺序放映时跳过，按 B 可调出。PDF 保留全部页面。</p>
+      <label>演讲备注
+        <textarea key={index} aria-label="演讲备注" disabled={!!deck.issue} placeholder="提示自己要讲的重点，或如何过渡到下一页…"
+          value={page.options?.notes ?? ''} onChange={e=>configure({notes:e.target.value})}/>
+      </label>
+      <p>备注保存在 Markdown 中，观众画面和 PDF 不显示。</p>
+      <button className="sd-accent" onClick={presenter}>打开演讲者视图</button>
+      <p>在独立窗口显示备注、下一页和计时器。投屏时只共享放映窗口。</p>
+    </section>}
+    {tab==='组件' && <ComponentShelf busy={busy} onAdd={onAdd} position={position} disabled={!!deck.issue} upload={() => pick(insertImages)}/>}
     {tab==='版式' && <div className="sd-layouts">
       <div className="sd-tip"><h3>整场汇报</h3>
         <button onClick={newDeck}><Layers size={17}/>从模板新建<ChevronRight size={14}/></button>

@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import {
-  AlertTriangle, ArrowDown, ArrowUp, BookOpen, Check, ChevronLeft, ChevronRight,
-  Code2, Copy, CopyPlus, Download, FilePlus2, FolderOpen, Layers, ListTree, Monitor, Play,
-  Plus, Redo2, Save, SaveAll, Settings as SettingsIcon, Trash2, Undo2, X, Palette,
+  AlertTriangle, ArrowDown, ArrowUp, BookOpen, Check, EyeOff, LayoutGrid,
+  ClipboardPaste, Code2, Copy, CopyPlus, Files, Download, FilePlus2, FolderOpen, Layers, ListTree, Monitor, Play,
+  Paintbrush, Plus, Redo2, Save, SaveAll, Settings as SettingsIcon, Trash2, Undo2, X, Palette,
 } from 'lucide-react'
 import {
   appendBlock, normalizeEol, originalOffset, pageAction, pageAt, parseDeck, patch, setHeading, setName, slice, textareaEdit,
-  type PageAction, type Span, linkedCover, setMeta,
+  setSlideOptions, type SlideOptions, type PageAction, type Span, linkedCover, setMeta,
 } from './markdown'
 import { templates, sample, sampleWithCover, blank, categories, purposes } from './templates'
+import { CopyMenu } from './CopyMenu'
+import { DocumentTabs } from './DocumentTabs'
 import { Library } from './ReportLibrary'
 import { folderOf, labelFor, readLabels, topicNames, listReports } from './library'
 import type { useDeck } from './useDeck'
@@ -16,8 +18,12 @@ import { Inspector, type PickImage } from './Inspector'
 import { Panels, ThemeDialog } from './Panels'
 import { applyLayout, directive, group, type Layout } from './catalog'
 import { figureLink } from './assets'
+import { MultiPanel, useSelection } from './Selection'
 import { Slide } from './Slide'
+import { Sorter } from './Sorter'
+import { Presentation, presenterWindow } from './Presentation'
 import { Outline } from './Outline'
+import { capture, type Clip } from './reuse'
 import { ReuseDialog } from './ReuseDialog'
 import { Updates } from './Updates'
 import { Settings } from './Settings'
@@ -29,9 +35,11 @@ import './academic.css'
 import './library.css'
 import './outline.css'
 import './reuse.css'
+import './arrange.css'
+import './presentation.css'
 
 const views = [
-  { name:'画布', icon:Monitor }, { name:'大纲', icon:ListTree }, { name:'源码', icon:Code2 },
+  { name:'画布', icon:Monitor }, { name:'大纲', icon:ListTree }, { name:'浏览', icon:LayoutGrid }, { name:'源码', icon:Code2 },
 ] as const
 type View = typeof views[number]['name']
 
@@ -39,12 +47,15 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
   const {deck, index, change} = doc
   const {source, pages, eol, issue} = deck
   const page = pages[index]
-  const [view, setView] = useState<View>('画布')
-  const [editing, setEditing] = useState<Span>()
-  const [playing, setPlaying] = useState(false)
+  const {view,editing,panel:tab}=doc.editor
+  const setView=(view:View)=>doc.setEditor({view})
+  const setEditing=(editing?:Span,focusField=false)=>doc.setEditor({editing,focusField,selection:undefined})
+  const setTab=(panel:string)=>doc.setEditor({panel})
+  const [clip,setClip]=useState<Clip>()
+  const [menu,setMenu]=useState<{x:number;y:number}>()
+  const [playing, setPlaying] = useState<{speaker?:Window|null}>()
   const [exporting, setExporting] = useState(false)
   const [overflow, setOverflow] = useState(false)
-  const [tab,setTab] = useState('组件')
   const shelfPosition = useRef(0)
   const dialog = useRef<HTMLDialogElement>(null)
   const theme = useRef<HTMLDialogElement>(null)
@@ -65,7 +76,11 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
   const drag = useRef<number | null>(null)
   const editingIndex = editing ? page.blocks.findIndex(b => b.start === editing.start && b.end === editing.end) : -1
   const row = editingIndex>=0 ? rowAt(pageFlow(deck,page),editingIndex) : undefined
-  const first = index === 0, last = index === pages.length - 1
+  const selected=useSelection(doc,editingIndex)
+  const multi=selected.pages.length>1
+  const fromPage=selected.pages[0], toPage=selected.pages.at(-1)!
+  const pasteAt=selected.ids.at(-1) ?? -1
+
 
   function select(i: number) {
     if (i < 0 || i >= pages.length) return
@@ -77,6 +92,16 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
     setView(next)
   }
   function act(action: PageAction, target?: number, from = index) {
+    if (action==='move' || action==='remove') {
+      setEditing(undefined)
+      selected.movePages(action==='move'?target:undefined,selected.pages.includes(from)?selected.pages:[from])
+      return
+    }
+    if (multi && selected.pages.includes(from) && action==='copy') {
+      try {void doc.paste(capture(deck,index,doc.images,undefined,selected.pages),-1,toPage)}
+      catch(e){doc.setError((e as Error).message)}
+      return
+    }
     setEditing(undefined)
     change(pageAction(deck, from, action, target))
   }
@@ -93,13 +118,13 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
     if (issue) return
     const next = appendBlock(deck, page, value)
     change({source:next.source, index})
-    setEditing(next.span)
+    setEditing(next.span,true)
   }
   function insertLayout(layout:Layout) {
     const next = applyLayout(deck,index,layout)
     change(next)
     const slide = parseDeck(next.source).pages[next.index]
-    setEditing(slide.blocks[0])
+    setEditing(slide.blocks[0],true)
   }
   const pick:PickImage = (use,relink) => {
     const input = document.createElement('input')
@@ -171,7 +196,7 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
     const dragging=ratio && row?.split
     arrange(styleBlock(deck,page,right,{split:ratio}),editingIndex,dragging?'columns'+right:undefined)
   }
-  function edit(value: string) {
+  function edit(value:string,atomic=false) {
     if (!editing) return
     const block=scaledBlock(slice(source,editing))
     const body=textareaEdit(block.body,value,eol)
@@ -184,15 +209,15 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
     }
     // Keep a positioned text field in its column while the author clears it or
     // adds a paragraph. A bare blank line otherwise starts a new Markdown block.
-    const positioned = row?.split || block.align || block.width || block.height || block.percent!==100
+    const positioned = block.free || row?.split || block.align || block.width || block.height || block.percent!==100
     if (positioned && !result.issue && !body.trimStart().startsWith(':::') &&
       (!body.trim() || /\n[ \t]*$/.test(body) || result.pages[index].blocks.length!==page.blocks.length)) {
       text=formatBlock('::: text'+eol+body+eol+':::',block,eol)
       next=patch(source,editing,text)
     }
     doc.setError('')
-    change({source:next, index}, 'block' + editing.start)
-    setEditing({start:editing.start, end:editing.start + text.length})
+    change({source:next, index},atomic?undefined:'block'+editing.start)
+    setEditing({start:editing.start, end:editing.start + text.length},doc.editor.focusField)
   }
   function moveBlock(direction: number) {
     if (editingIndex<0) return
@@ -219,8 +244,7 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
   }
   async function open(file?: File) {
     if (!file && !window.facetDesktop) { upload.current?.click(); return }
-    if (!await doc.mayReplace()) return
-    if (await doc.open(file)) switchView('画布')
+    await doc.open(file)
   }
   function showTemplates(topic=deck.meta.topic) {
     setNewTopic(topic)
@@ -228,15 +252,52 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
     dialog.current?.showModal()
   }
   async function create(source: string) {
-    if (!await doc.mayReplace() || !dialog.current?.open) return
-    doc.replace({source:newTopic.trim()?setMeta(parseDeck(source),'topic',newTopic.trim()):source})
-    setTab('组件')
-    switchView('画布')
+    if (!dialog.current?.open) return
+    await doc.create(newTopic.trim()?setMeta(parseDeck(source),'topic',newTopic.trim()):source)
     dialog.current?.close()
   }
-  function present() {
+  function showMenu(event:MouseEvent,i=index) {
+    if (issue || doc.busy || !(event.target instanceof Element) ||
+        event.target.closest('textarea,input,a,select,[contenteditable=true]')) return
+    event.preventDefault()
+    const block=event.target.closest<HTMLElement>('.sd-stage [data-block-index]')
+    if (block) {
+      const id=Number(block.dataset.blockIndex)
+      if (!selected.ids.includes(id)) selected.selectBlock(page.blocks[id])
+    } else if (!multi || !selected.pages.includes(i)) select(i)
+    setMenu({x:event.clientX,y:event.clientY})
+  }
+  function copy(block?:number,event?:ClipboardEvent) {
+    try {
+      const value=capture(deck,index,doc.images,block,block===undefined?selected.pages:selected.ids)
+      setClip(value)
+      // The system clipboard receives Markdown only. Pixel data stays in the
+      // window and is used only for the matching copy, including across tabs.
+      const text=value.text || '## '
+      if (event?.clipboardData) {
+        event.preventDefault()
+        event.clipboardData.setData('text/plain',text)
+      } else void window.navigator.clipboard?.writeText(text).catch(()=>{})
+      doc.setError('')
+      doc.setNotice((value.kind==='page'?(multi?'已复制 '+selected.pages.length+' 页':'已复制第 '+(index+1)+' 页'):'已复制组件')+' · 可切换文稿粘贴')
+    } catch (e) { doc.setError((e as Error).message) }
+  }
+  function duplicate() {
+    if (editingIndex<0) {act('copy');return}
+    try { void doc.paste(capture(deck,index,doc.images,editingIndex,selected.ids),pasteAt) }
+    catch (e) { doc.setError((e as Error).message) }
+  }
+  function configure(options:SlideOptions) {
+    const ids=view==='浏览'?selected.pages:[index]
+    const next=setSlideOptions(deck,ids,options)
+    if (next===source) return
+    change({source:next,index},'notes' in options?'notes'+index:undefined)
+    if (view==='浏览') doc.setEditor({selection:doc.editor.selection})
+  }
+  function present(speaker=false) {
+    if (selected.brush) selected.format()
     setEditing(undefined)
-    setPlaying(true)
+    setPlaying({speaker:speaker?presenterWindow():undefined})
   }
   async function print() {
     setExporting(true)
@@ -248,7 +309,7 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
   useEffect(() => {
     const current = navigator.current?.querySelector('[aria-current="page"]')
     current?.scrollIntoView({block:'nearest'})
-  }, [index, view, playing])
+  }, [index, view, playing,doc.project])
   useEffect(() => {
     const field = code.current
     if (view !== '源码' || !field) return
@@ -256,19 +317,43 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
     field.focus()
     field.setSelectionRange(prefix.length, prefix.length)
     field.scrollTop = Math.max(0, (prefix.split('\n').length - 4) * 26)
-  }, [view])
+  }, [view,doc.project])
   useEffect(() => {
+    const field=(target:EventTarget|null)=>target instanceof HTMLElement &&
+      (target.isContentEditable || target.matches('input, textarea, select'))
     function key(e: KeyboardEvent) {
       if (library || reuse || doc.busy || e.isComposing || document.querySelector('dialog[open]')) return
-      if (playing) {
-        if (e.key === 'Escape') setPlaying(false)
-        if (['ArrowRight','ArrowDown',' ','PageDown'].includes(e.key)) { e.preventDefault(); select(index + 1) }
-        if (['ArrowLeft','ArrowUp','PageUp'].includes(e.key)) { e.preventDefault(); select(index - 1) }
+      if (menu) setMenu(undefined)
+      if (playing) return
+      if (e.key === 'Escape') {
+        if (selected.brush) selected.format()
+        else setEditing(undefined)
         return
       }
-      if (e.key === 'Escape') setEditing(undefined)
+      if (!field(e.target) && selected.shortcut(e)) return
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase()
+        if ((k==='tab' && e.ctrlKey || k==='pageup' || k==='pagedown') && doc.tabs.length>1) {
+          e.preventDefault()
+          const n=doc.tabs.findIndex(t=>t.id===doc.project)
+          const direction=k==='pageup' || k==='tab' && e.shiftKey ? -1 : 1
+          void doc.switchTab(doc.tabs[(n+direction+doc.tabs.length)%doc.tabs.length].id)
+          return
+        }
+        if (window.facetDesktop && !e.shiftKey) {
+          if (k==='w') {e.preventDefault();void doc.closeTab(doc.project);return}
+          if (k==='t') {e.preventDefault();showTemplates();return}
+          if (/^[1-9]$/.test(k)) {
+            const next=k==='9'?doc.tabs.at(-1):doc.tabs[Number(k)-1]
+            if (next) {e.preventDefault();void doc.switchTab(next.id)}
+            return
+          }
+        }
+        if (k==='d' && !issue && view!=='源码' && !field(e.target)) {
+          e.preventDefault()
+          duplicate()
+          return
+        }
         if (k === 's') { e.preventDefault(); void doc.save(e.shiftKey) }
         if ((k === 'z' || k === 'y') && !(e.target instanceof HTMLInputElement && e.target.closest('.sd-library,.sd-template-save,.sd-insert'))) {
           e.preventDefault()
@@ -278,31 +363,39 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
         if (k === 'n') { e.preventDefault(); showTemplates() }
       }
     }
-    function paste(e:ClipboardEvent) {
-      if (library || reuse || doc.busy || playing || view!=='画布' || document.querySelector('dialog[open]')) return
-      const files = Array.from(e.clipboardData?.files || []).filter(f=>f.type.startsWith('image/'))
-      if (files.length) { e.preventDefault(); void importFiles(files) }
+    function blocked() {
+      return library || reuse || doc.busy || playing || view==='源码' || !!document.querySelector('dialog[open]')
     }
-    window.addEventListener('keydown', key)
+    function onCopy(e:ClipboardEvent) {
+      if (blocked() || issue || e.defaultPrevented || field(e.target) || window.getSelection()?.toString()) return
+      copy(editingIndex>=0?editingIndex:undefined,e)
+    }
+    function paste(e:ClipboardEvent) {
+      if (blocked() || e.defaultPrevented || !e.clipboardData) return
+      const files=Array.from(e.clipboardData.files).filter(f=>f.type.startsWith('image/'))
+      if (files.length && view==='画布') {e.preventDefault();void importFiles(files);return}
+      if (!clip || field(e.target) || issue || (view!=='画布' && clip.kind==='block')) return
+      const text=normalizeEol(e.clipboardData.getData('text/plain'),'\n')
+      if (text!==normalizeEol(clip.text || '## ','\n')) return
+      e.preventDefault()
+      void doc.paste(clip,pasteAt,clip.kind==='page'?toPage:index)
+    }
+    window.addEventListener('keydown',key)
+    window.addEventListener('copy',onCopy)
     window.addEventListener('paste',paste)
-    return () => {window.removeEventListener('keydown', key);window.removeEventListener('paste',paste)}
+    return ()=>{
+      window.removeEventListener('keydown',key)
+      window.removeEventListener('copy',onCopy)
+      window.removeEventListener('paste',paste)
+    }
   })
 
-  if (playing) return <div className="sd-show">
-    <div className="sd-screen"><Slide deck={deck} images={doc.images} index={index} onJump={select} onOverflow={setOverflow}/></div>
-    <div className="sd-controls">
-      <button aria-label="上一页" disabled={first} onClick={() => select(index - 1)}><ChevronLeft/></button>
-      {index + 1} / {pages.length}
-      <button aria-label="下一页" disabled={last} onClick={() => select(index + 1)}><ChevronRight/></button>
-      <button onClick={() => setPlaying(false)}><X size={16}/>退出放映</button>
-    </div>
-    {overflow && <div className="sd-show-warning">此页内容溢出，请返回画布调整</div>}
-  </div>
+  if (playing) return <Presentation deck={deck} index={index} images={doc.images} initial={playing.speaker}
+    select={select} close={()=>setPlaying(undefined)}/>
 
   const msg = doc.error || (doc.draftFailed || doc.libraryError ? '本机文稿保存失败，请先手动保存到文件。' : issue)
   function showLibrary(topic?:string) {
     setInitialTopic(topic)
-    setEditing(undefined)
     setLibrary(true)
   }
   return <div className={'sd-app' + (window.facetDesktop ? ' sd-desktop' : '')}
@@ -311,6 +404,10 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
       e.preventDefault()
       if (!library && !reuse && !document.querySelector('dialog[open]') && view==='画布') void importFiles(Array.from(e.dataTransfer.files))
     }}}>
+    {menu && <CopyMenu position={menu} component={editingIndex>=0} clip={clip}
+      copy={()=>copy(editingIndex>=0?editingIndex:undefined)} paste={()=>clip && void doc.paste(clip,pasteAt,clip.kind==='page'?toPage:index)}
+      duplicate={duplicate} close={()=>setMenu(undefined)}/>}
+    <DocumentTabs doc={doc} add={()=>showTemplates()}/>
     <header className="sd-header" inert={doc.busy}>
       <div className="sd-identity">
         <button className="sd-logo" aria-label="文稿库" title="打开本机文稿库" onClick={()=>showLibrary()}>
@@ -336,22 +433,23 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
         <button title="保存 Markdown" disabled={doc.busy} onClick={() => void doc.save()}><Save size={16}/>保存</button>
         {window.facetDesktop && <button aria-label="另存为" title="另存为" disabled={doc.busy} onClick={() => void doc.save(true)}><SaveAll size={16}/></button>}
         <button title="导出 PDF" aria-label="导出 PDF" disabled={exporting} onClick={() => void print()}><Download size={16}/>PDF</button>
-        <button className="sd-accent" onClick={present}><Play size={14} fill="currentColor"/>放映</button>
+        <button className="sd-accent" onClick={()=>present()}><Play size={14} fill="currentColor"/>放映</button>
       </div>
     </header>
     {msg && <div role="alert" className="sd-error"><AlertTriangle size={15}/>{msg}
       {issue && <button onClick={() => switchView('源码')}>查看源码</button>}
       {doc.error && <button aria-label="关闭提示" onClick={() => doc.setError('')}><X size={16}/></button>}
     </div>}
-    <div inert={doc.busy} className={'sd-main sd-mode-' + views.findIndex(v => v.name === view)}>
+    <div key={doc.project} id="sd-editor" role="tabpanel" aria-disabled={doc.busy} inert={doc.busy} className={'sd-main sd-mode-' + views.findIndex(v => v.name === view)}>
       {view === '画布' && <aside className="sd-left">
-        <div className="sd-row"><h3>幻灯片 <small>{pages.length}</small></h3>
+        <div className="sd-row"><h3>幻灯片 <small>{multi?'已选 '+selected.pages.length:pages.length}</small></h3>
           <button disabled={!!issue} title="新增幻灯片" aria-label="新增幻灯片" onClick={() => act('insert')}><Plus size={17}/></button>
         </div>
         <nav className="sd-thumbs" aria-label="幻灯片列表" ref={navigator}>
-          {pages.map((p,i) => <button key={i} {...dragProps(i)}
+          {pages.map((p,i) => <button key={i} {...dragProps(i)} onContextMenu={e=>showMenu(e,i)}
             aria-label={'第 ' + (i + 1) + ' 页 ' + (p.title?.value || '未命名')} aria-current={i === index ? 'page' : undefined}
-            onClick={() => select(i)}><span>{i+1}</span><Slide deck={deck} images={doc.images} index={i}/></button>)}
+            aria-pressed={selected.pages.includes(i)} title="Shift 连选，Ctrl 或 ⌘ 多选"
+            onClick={event=>selected.selectPage(i,event)}><span>{i+1}{p.options?.backup && <EyeOff aria-label="备用页" size={13}/>}</span><Slide deck={deck} images={doc.images} index={i}/></button>)}
         </nav>
       </aside>}
       <main className="sd-work">
@@ -364,19 +462,37 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
             <button disabled={!!issue} onClick={() => act('insert')}><Plus/>新增页</button>
             <button className="sd-reuse-launch" aria-label="复用页面" title="从同一课题的其他文稿中复用页面"
               disabled={!!issue} onClick={()=>{setEditing(undefined);setReuse(true)}}><CopyPlus/><span>复用页面</span></button>
-            <button disabled={!!issue} title="复制当前页" aria-label="复制当前页" onClick={() => act('copy')}><Copy/></button>
-            <button disabled={first || !!issue} title="上移当前页" aria-label="上移当前页" onClick={() => act('move', index - 1)}><ArrowUp/></button>
-            <button disabled={last || !!issue} title="下移当前页" aria-label="下移当前页" onClick={() => act('move', index + 1)}><ArrowDown/></button>
-            <button disabled={pages.length === 1 || !!issue} title="删除当前页" aria-label="删除当前页" onClick={() => act('remove')}><Trash2/></button>
+            <button disabled={!!issue} title="复制幻灯片到剪贴板" aria-label="复制幻灯片" onClick={()=>copy()}><Copy/><span className="sd-clip-label">复制页</span></button>
+            <button disabled={!!issue || !clip || (view!=='画布' && clip.kind==='block')}
+              title={clip?.kind==='block'?'粘贴组件到当前页':'在当前页后粘贴幻灯片'}
+              aria-label={clip?.kind==='block'?'粘贴组件':'粘贴幻灯片'}
+              onClick={()=>clip && void doc.paste(clip,pasteAt,clip.kind==='page'?toPage:index)}><ClipboardPaste/><span className="sd-clip-label">{clip?.kind==='block'?'粘贴组件':clip?'粘贴页':'粘贴'}</span></button>
+            <button disabled={!!issue} title="在下方创建当前页副本" aria-label="复制当前页" onClick={() => act('copy')}><Files/></button>
+            <button disabled={fromPage===0 || !!issue} title="上移所选页" aria-label="上移当前页" onClick={() => act('move', fromPage - 1)}><ArrowUp/></button>
+            <button disabled={toPage===pages.length-1 || !!issue} title="下移所选页" aria-label="下移当前页" onClick={() => act('move', toPage + 1)}><ArrowDown/></button>
+            <button disabled={pages.length === selected.pages.length || !!issue} title="删除所选页" aria-label="删除当前页" onClick={() => act('remove')}><Trash2/></button>
           </div>}
-          {view === '画布' && <div><button disabled={!!issue} onClick={()=>{setEditing(undefined);setThemeOpen(true);theme.current?.showModal()}}><Palette/>主题</button></div>}
+          {view === '画布' && <div>
+            <button className="sd-brush" title="选中组件，点击格式刷，再点击目标组件" aria-label="格式刷"
+              aria-pressed={!!selected.brush} disabled={!!issue || !selected.brush && selected.ids.length!==1}
+              onClick={selected.format}><Paintbrush/><span className="sd-clip-label">格式刷</span></button>
+            <button disabled={!!issue} onClick={()=>{setEditing(undefined);setThemeOpen(true);theme.current?.showModal()}}><Palette/>主题</button></div>}
           {view === '源码' && <span>Markdown · UTF-8 · 用独立的 --- 行分隔页面</span>}
         </div>
-        {view === '画布' && <div className="sd-stage">
+        {view === '画布' && <div ref={selected.stage} className={'sd-stage'+(selected.brush?' sd-painting':'')} onContextMenu={e=>showMenu(e)}
+          onClick={e=>{
+            if ((e.target as Element).closest('.sd-block, .sd-selection-box, button, input, textarea, a')) return
+            setEditing(undefined)
+          }}>
           <div className="sd-screen"><Slide deck={deck} images={doc.images} index={index} editing={editing} onJump={select} onOverflow={setOverflow}
-            onResize={issue ? undefined : resize} onHeading={heading} onEdit={range => range ? setEditing(range) : add('在这里写下你的观点。')}/></div>
+            selected={selected.ids} onTransform={issue?undefined:selected.move}
+            onResize={issue ? undefined : resize} onHeading={heading} onEdit={(range,event) => range ? selected.selectBlock(range,event) : add('在这里写下你的观点。')}/></div>
+          {selected.brush && <div className="sd-paint-hint">点击目标组件应用格式 · Esc 取消</div>}
           {overflow && <div role="alert" className="sd-overflow"><AlertTriangle size={15}/>第 {index+1} 页内容溢出，请精简内容或手动拆页。</div>}
         </div>}
+        {view === '浏览' && <Sorter deck={deck} index={index} images={doc.images} selected={selected.pages} change={change}
+          menu={showMenu} select={selected.selectPage} pick={selected.pickPages} dragProps={dragProps}
+          configure={configure} edit={i=>{select(i);setView('画布')}}/>}
         {view === '大纲' && <Outline deck={deck} index={index}
           heading={heading} select={select} dragProps={dragProps}
           edit={i=>{select(i);setView('画布')}}/>}
@@ -394,13 +510,14 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
           }}/>}
       </main>
       {view === '画布' && <aside className="sd-right">
-        {editing ? <Inspector source={source} editing={editing} key={editing.start} onChange={edit} images={doc.images} pick={pick}
+        {selected.ids.length>1 ? <MultiPanel selected={selected} copy={()=>copy(editingIndex)} duplicate={duplicate} close={()=>setEditing(undefined)}/> :
+          editing ? <Inspector layout={selected.layout} source={source} editing={editing} key={editing.start} onChange={edit} focusField={doc.editor.focusField} copy={()=>copy(editingIndex)} images={doc.images} pick={pick}
           first={editingIndex <= 0} last={editingIndex < 0 || editingIndex >= page.blocks.length - 1}
           row={row} addRight={addRight} splitRow={splitRow} remove={remove} index={editingIndex}
           onResize={(changes,key)=>resize(editing,changes,key && key+editing.start)} move={moveBlock} onDone={() => setEditing(undefined)}/> :
-          <Panels position={shelfPosition} deck={deck} index={index} images={doc.images} refs={doc.refs} missing={doc.missing} pick={pick}
+          <Panels configure={configure} presenter={()=>present(true)} position={shelfPosition} deck={deck} index={index} images={doc.images} refs={doc.refs} missing={doc.missing} pick={pick}
             onAdd={add} insertImages={insertImages} newDeck={()=>showTemplates()} select={select}
-            onLayout={insertLayout} onError={doc.setError} tab={tab} setTab={setTab}/>}
+            busy={doc.busy} onLayout={insertLayout} onError={doc.setError} tab={tab} setTab={setTab}/>}
       </aside>}
     </div>
     <footer className="sd-status">
@@ -418,7 +535,7 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
       library={()=>{setReuse(false);showLibrary()}}/>}
     {settings && <Settings doc={doc} close={()=>setSettings(false)}/>}
     {library && <Library doc={doc} labels={labels} initialTopic={initialTopic} settings={()=>setSettings(true)} updateLabels={setLabels} close={()=>setLibrary(false)}
-      editing={()=>{setLibrary(false);setTab('组件');switchView('画布')}}
+      editing={()=>setLibrary(false)}
       open={()=>{setLibrary(false);void open()}} create={topic=>{setLibrary(false);showTemplates(topic)}}/>}
     <dialog className="sd-new" ref={dialog}>
       <header><h2>新建演示</h2><button aria-label="关闭" onClick={() => dialog.current?.close()}><X size={18}/></button></header>

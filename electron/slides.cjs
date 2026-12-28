@@ -11,15 +11,22 @@ function checkPath(file) {
   }
 }
 
-// Only the most recently opened or saved Markdown file has a valid write token.
+// One capability per open document. Renderer code never supplies a filesystem path.
 function createSlideFiles(dialog, window) {
-  let active
+  const files = new Map()
+  const find = file => [...files.values()].find(item => item.file === file)
+  function remember(file, digest) {
+    const entry = { token:randomUUID(), file, hash:digest }
+    files.set(entry.token, entry)
+    return entry.token
+  }
   async function open() {
     const result = await dialog.showOpenDialog(window(), {
       properties: ['openFile'], filters: [{ name: 'Markdown', extensions: ['md', 'markdown'] }],
     })
     if (result.canceled) return null
-    const file = result.filePaths[0]
+    checkPath(result.filePaths[0])
+    const file = await fs.realpath(result.filePaths[0])
     checkPath(file)
     if ((await fs.stat(file)).size > limit) throw new Error('Markdown 文件超过 4 MB。')
     const bytes = await fs.readFile(file)
@@ -32,20 +39,24 @@ function createSlideFiles(dialog, window) {
       const data = await open()
       if (!data) return null
       const { file, source, bytes } = data
-      active = { token: randomUUID(), file, hash: hash(bytes) }
-      return { name: path.basename(file), source, token: active.token }
+      const token = find(file)?.token ?? remember(file,hash(bytes))
+      return { name: path.basename(file), source, token }
     },
+    release(token) { files.delete(token) },
+    clear() { files.clear() },
     async images({token, refs}) {
-      if (!active || token !== active.token || !Array.isArray(refs)) throw new Error('文稿已切换。')
+      const active = files.get(token)
+      if (!active || !Array.isArray(refs)) throw new Error('文稿已切换。')
       return readImages(active.file, refs)
     },
-    async save({ token, source, name, images = {} }) {
+    async save({ token, asCopy, source, name, images = {} }) {
       if (typeof source !== 'string' || source.includes('\0') || Buffer.byteLength(source) > limit) {
         throw new Error('请保存不超过 4 MB 的 Markdown 文本。')
       }
-      if (token && token !== active?.token) throw new Error('文件已切换，请另存为。')
+      const active = files.get(token)
+      if (token && !active) throw new Error('文件已切换，请另存为。')
       let file, expected
-      if (token) {
+      if (token && !asCopy) {
         file = active.file
         expected = active.hash
       } else {
@@ -55,7 +66,13 @@ function createSlideFiles(dialog, window) {
         if (result.canceled) return null
         file = result.filePath
         checkPath(file)
-        if (active?.file === file) expected = active.hash
+        const target = await fs.realpath(file).catch(error=>{
+          if (error.code!=='ENOENT') throw error
+          return file
+        })
+        const owner = find(target)
+        if (owner && owner!==active) throw new Error('文件已在另一标签页打开，请选择其他文件。')
+        if (owner) expected = owner.hash
       }
       if (Object.keys(images).length) {
         if (expected && await fs.readFile(file).then(hash, () => null) !== expected) return {conflict:true}
@@ -63,8 +80,8 @@ function createSlideFiles(dialog, window) {
       }
       const result = await atomicWrite(file, Buffer.from(source, 'utf8'), expected)
       if (result.conflict) return { conflict: true }
-      active = { token: randomUUID(), file, hash: result.hash }
-      return { token: active.token, name: path.basename(file) }
+      files.delete(token)
+      return { token: remember(await fs.realpath(file),result.hash), name: path.basename(file) }
     },
   }
 }

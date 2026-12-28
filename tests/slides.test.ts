@@ -90,3 +90,36 @@ it('desktop Markdown I/O keeps the BOM, detects external changes and never targe
     await rm(dir, {recursive: true, force: true})
   }
 })
+
+it('keeps file access separate across tabs and releases closed and replaced capabilities',async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'facet-tabs-'))
+  try {
+    const first=path.join(dir,'a.md'),second=path.join(dir,'b.md')
+    await writeFile(first,'a')
+    await writeFile(second,'b')
+    let chosen=first
+    const files=createSlideFiles({
+      showOpenDialog:async()=>({filePaths:[chosen]}),
+      showSaveDialog:async()=>({filePath:chosen}),
+    },()=>undefined)
+    const a=await files.open()
+    chosen=second
+    const b=await files.open()
+    expect((await files.open()).token).toBe(b.token)
+    await expect(files.save({token:a.token,asCopy:true,source:'overwrite'})).rejects.toThrow('另一标签页')
+    expect(await readFile(second,'utf8')).toBe('b')
+    const saved=await files.save({token:a.token,source:'a2'})
+    expect(await readFile(first,'utf8')).toBe('a2')
+    await expect(files.save({token:a.token,source:'old'})).rejects.toThrow()
+    await writeFile(second,'external')
+    expect(await files.save({token:b.token,source:'b2'})).toEqual({conflict:true})
+    chosen=path.join(dir,'copy.md')
+    const copy=await files.save({token:saved.token,asCopy:true,source:'copy'})
+    expect(await readFile(first,'utf8')).toBe('a2')
+    await expect(files.images({token:saved.token,refs:[]})).rejects.toThrow()
+    files.release(copy.token)
+    await expect(files.save({token:copy.token,source:'closed'})).rejects.toThrow()
+    files.clear()
+    await expect(files.save({token:b.token,source:'closed'})).rejects.toThrow()
+  } finally {await rm(dir,{recursive:true,force:true})}
+})

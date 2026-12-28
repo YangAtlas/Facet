@@ -3,11 +3,11 @@ import { MoveDiagonal2 } from 'lucide-react'
 import { Content } from './Content'
 import {
   alignmentOf, clamp, constrain, minHeight, maxHeight, minScale, maxScale, minWidth,
-  widthOf, originalSize, type BlockStyle, type StyledBlock,
+  columnWidth, widthOf, originalSize, type BlockStyle, type StyledBlock,
 } from './scale'
 
 type Props = {
-  block:StyledBlock; number:number; selected?:boolean; edit?:()=>void
+  block:StyledBlock; number:number; selected?:boolean; edit?:(event:React.MouseEvent|React.KeyboardEvent)=>void
   resize?:(changes:Partial<BlockStyle>)=>void
 }
 
@@ -73,18 +73,18 @@ export function Block({block,number,selected,edit,resize}: Props) {
     const changes:Partial<BlockStyle>={}
     if (Math.max(Math.abs(dx),Math.abs(dy))>=2) {
       if (start.uniform || e.shiftKey) {
-        const x=block.align==='right'?-dx:dx
+        const x=!block.free && block.align==='right'?-dx:dx
         const delta = Math.abs(dx)>Math.abs(dy) ? x : dy
-        const factor = block.align==='center' || (!block.align && !block.width) ? 2 : 1
+        const factor = block.free?1:block.align==='center' || (!block.align && !block.width) ? 2 : 1
         const percent = constrain(block.percent + delta*block.percent*factor/Math.max(start.width,start.height,1))
         changes.percent=percent
-        if (block.width) changes.width=clamp(block.width*percent/block.percent,minWidth,100)
+        if (block.free || block.width) changes.width=clamp(widthOf(block)*percent/block.percent,block.free?3:minWidth,100)
         if (block.height) changes.height=clamp(block.height*percent/block.percent,minHeight,maxHeight)
       } else {
-        const anchor=alignmentOf(block)
+        const anchor=block.free?'left':alignmentOf(block)
         const factor=anchor==='center'?2:anchor==='right'?-1:1
         if (Math.abs(dx)>=2) {
-          changes.width=clamp(widthOf(block)*(1+factor*dx/start.width),minWidth,100)
+          changes.width=clamp(widthOf(block)*(1+factor*dx/start.width),block.free?3:minWidth,100)
           if (anchor==='center' && !block.align) changes.align=anchor
         }
         if (Math.abs(dy)>=2) changes.height=clamp((start.height+dy)/start.unit,minHeight,maxHeight)
@@ -96,11 +96,12 @@ export function Block({block,number,selected,edit,resize}: Props) {
   }
   function cancel() { drag.current=undefined; setPreview(undefined) }
   return <div ref={box} className={'sd-block'+(selected?' sd-chosen':'')+(preview?' sd-sizing':'')}
-    data-align={frame.align} data-height={frame.height} data-zoom={frame.percent}
-    style={{width:width+'%',justifySelf:align}}>
+    data-block-index={number-1} data-align={frame.align} data-height={frame.height} data-zoom={frame.percent}
+    style={{width:frame.free?(preview?.width?preview.width*columnWidth/100+'px':'100%'):width+'%',justifySelf:frame.free?'start':align}}>
     <div className="sd-block-body" onLoadCapture={()=>{if (box.current && frame.height) fitBlock(box.current)}}
       {...(edit && {role:'button',tabIndex:0,'aria-label':'编辑内容 '+number,onClick:edit,
-        onKeyDown:(e:React.KeyboardEvent)=>{if (e.target===e.currentTarget && ['Enter',' '].includes(e.key)) {e.preventDefault();edit()}}})}>
+        onMouseDown:(e:React.MouseEvent)=>{if (e.shiftKey || e.ctrlKey || e.metaKey) e.preventDefault()},
+        onKeyDown:(e:React.KeyboardEvent)=>{if (e.target===e.currentTarget && ['Enter',' '].includes(e.key)) {e.preventDefault();edit(e)}}})}>
       <Content value={block.body}/>
     </div>
     {resize && <button className="sd-resize" type="button" role="slider" aria-label={'缩放组件 '+number}

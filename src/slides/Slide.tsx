@@ -2,7 +2,9 @@ import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { Plus } from 'lucide-react'
 import { ImageContext } from './Content'
 import { chaptersOf, ChapterBar, NavigationContext } from './Navigation'
+import { SelectionBox, useTransform, type Transform } from './Transform'
 import { Block, contentOverflows } from './Block'
+import { revealSteps } from './progress'
 import { pageFlow } from './flow'
 import { clamp, minColumn, type BlockRow, type BlockStyle, type StyledBlock } from './scale'
 import type { Assets } from './assets'
@@ -15,15 +17,19 @@ type Props = {
   images?: Assets
   editing?: Span
   onHeading?: (key: 'title' | 'chapter', value: string) => void
-  onEdit?: (range?: Span) => void
+  onEdit?: (range?: Span,event?:React.MouseEvent|React.KeyboardEvent) => void
+  selected?:number[]
+  onTransform?:Transform
   onResize?: (range:Span,changes:Partial<BlockStyle>) => void
   onJump?:(index:number)=>void
+  step?:number
+  onSteps?:(count:number)=>void
   print?:boolean
   onOverflow?: (over: boolean) => void
 }
 
 // Use one physical canvas size for editing, previews and presenting.
-export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onResize, onOverflow,onJump,print}: Props) {
+export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onResize, onOverflow,onJump,step,onSteps,print,selected=[],onTransform}: Props) {
   const page = deck.pages[index]
   const {meta} = deck
   const flow=pageFlow(deck,page)
@@ -31,6 +37,7 @@ export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onR
   const chapters = chaptersOf(deck)
   const host = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
+  const gestures=useTransform(surface,flow.blocks,selected,onTransform)
   const [scale, setScale] = useState(1)
   useLayoutEffect(() => {
     const el = host.current!
@@ -50,6 +57,11 @@ export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onR
     el.querySelectorAll('.sd-block-body').forEach(item=>observer.observe(item))
     return () => observer.disconnect()
   }, [onOverflow, page, images])
+  useLayoutEffect(() => {
+    if (step===undefined) return
+    const count=revealSteps(surface.current!,page.options?.reveal,step)
+    onSteps?.(count)
+  }, [page,step,onSteps])
   const title = page.title?.value || ''
   const number = (i: number) => String(i).padStart(2, '0')
   return <NavigationContext.Provider value={{deck,index,chapters,jump:onJump,print}}>
@@ -57,7 +69,7 @@ export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onR
     <article data-theme={meta.theme} className={'sd-slide' + (onEdit ? ' sd-editable' : '') + (cover ? ' sd-cover' : '')}
       style={{transform: 'scale(' + scale + ')'}}>
       <ChapterBar key={"nav-"+index} onChange={onHeading && (value=>onHeading("chapter",value))}/>
-      <div className="sd-surface" ref={surface} key={index}>
+      <div className="sd-surface" ref={surface} key={index} {...gestures}>
         <div>
           <div className="sd-heading">
           {onHeading ? <textarea rows={1} aria-label="幻灯片标题" value={title} placeholder="点击输入标题"
@@ -70,13 +82,15 @@ export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onR
           </div>
           <div className="sd-blocks">
             {flow.rows.map(row=><Row key={row.start} row={row} blocks={flow.blocks} spans={page.blocks}
-              editing={editing} onEdit={onEdit} onResize={onResize}/>)}
+              editing={editing} selected={selected} onEdit={onEdit} onResize={onResize}/>)}
             {cover && <div className="sd-byline"><b>{meta.author}</b><div>{meta.institute}</div><div>{meta.date}</div></div>}
             {onEdit && !page.blocks.length && <button className="sd-empty" onClick={() => onEdit()}>
               <Plus size={28}/> 点击输入正文
             </button>}
           </div>
         </div>
+        {onTransform && selected.length>1 && selected.every(i=>flow.blocks[i]?.free) &&
+          <SelectionBox surface={surface} selected={selected} blocks={flow.blocks}/>}
       </div>
       <div className="sd-page-footer">
         <span>{meta.author || deck.title}</span>
@@ -87,18 +101,20 @@ export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onR
   </div></ImageContext.Provider></NavigationContext.Provider>
 }
 
-type RowProps = Pick<Props,'editing'|'onEdit'|'onResize'> & {
+type RowProps = Pick<Props,'editing'|'onEdit'|'onResize'|'selected'> & {
   row:BlockRow; blocks:StyledBlock[]; spans:Span[]
 }
-function Row({row:{start,split},blocks,spans,editing,onEdit,onResize}:RowProps) {
+function Row({row:{start,split},blocks,spans,editing,onEdit,onResize,selected=[]}:RowProps) {
   const [preview,setPreview]=useState<number>()
   const ratio=preview ?? split
   function cell(i:number) {
     const span=spans[i]
-    return <div className="sd-block-slot">
+    const free=blocks[i].free
+    return <div className={'sd-block-slot'+(free?' sd-floating':'')}
+      style={free?{left:free.x,top:free.y,width:free.w}:undefined}>
       <Block block={blocks[i]} number={i+1}
-        selected={editing && span.start>=editing.start && span.start<editing.end}
-        edit={onEdit && (()=>onEdit(span))} resize={onResize && (changes=>onResize(span,changes))}/>
+        selected={selected.includes(i) || (editing && span.start>=editing.start && span.start<editing.end)}
+        edit={onEdit && (e=>onEdit(span,e))} resize={onResize && !blocks[i].group && !(selected.length>1 && selected.includes(i)) ? (changes=>onResize(span,changes)):undefined}/>
     </div>
   }
   function move(e:PointerEvent<HTMLButtonElement>,commit=false) {
@@ -110,11 +126,12 @@ function Row({row:{start,split},blocks,spans,editing,onEdit,onResize}:RowProps) 
     setPreview(commit?undefined:next)
     if (commit && next!==split) onResize?.(spans[start+1],{split:next})
   }
-  return <div className={'sd-block-row'+(ratio?' sd-two':'')}
+  const detached=blocks[start].free && (!ratio || blocks[start+1].free)
+  return <div className={'sd-block-row'+(ratio?' sd-two':'')+(detached?' sd-detached':'')}
     style={ratio?{gridTemplateColumns:'minmax(0,'+ratio+'fr) 32px minmax(0,'+(100-ratio)+'fr)'}:undefined}>
     {cell(start)}
     {ratio && <>
-      {onResize && <button className="sd-gutter" role="slider" aria-label={'调整第 '+(start+1)+' 个组件所在行的分栏'}
+      {onResize && !blocks[start].free && !blocks[start+1].free && <button className="sd-gutter" role="slider" aria-label={'调整第 '+(start+1)+' 个组件所在行的分栏'}
         title="拖动调整两列宽度，双击平分" aria-valuenow={ratio} aria-valuemin={minColumn} aria-valuemax={100-minColumn}
         onPointerDown={e=>{if(e.isPrimary && e.button===0){e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId)}}}
         onPointerMove={e=>move(e)} onPointerUp={e=>move(e,true)} onLostPointerCapture={()=>setPreview(undefined)}

@@ -1,6 +1,8 @@
 import { Marked } from 'marked'
 import { imageBytes, imageKey, libraryBytes, references, total, single, type Assets } from './assets'
-import { normalizeEol, parseDeck, slice, type Deck, type Page } from './markdown'
+import { pageFlow, rowAt } from './flow'
+import { scaledBlock, formatBlock, position, surfaceHeight, surfaceWidth } from './scale'
+import { appendBlock, normalizeEol, parseDeck, slice, type Deck, type Page } from './markdown'
 
 export type PageCopy = {deck:Deck; index:number; images:Assets}
 const lexer=new Marked()
@@ -52,26 +54,19 @@ function chapter(label:string,eol:string) {
 export function copyPages(target:Deck,after:number,images:Assets,selection:PageCopy[]) {
   if (target.issue || !target.pages[after] || !selection.length) throw new Error('请先确认当前页和文稿格式。')
   const topic=target.meta.topic.trim()
+  if (selection.some(({deck})=>!topic || topic!==deck.meta.topic.trim())) throw new Error('只能复用同一课题的页面。')
+  return insertPages(target,after,images,selection)
+}
+
+function imageTransfer(target:Deck,images:Assets) {
   const added:Assets={}
   const reserved=new Set([...Object.keys(images),...references(target).keys()].map(canonical))
   const byContent=new Map(Object.entries(images).map(([key,value])=>[value,key]))
-  const {source,eol}=target
   let bytes=libraryBytes(images)
-  const at=target.pages[after].end
-  let prefix=source.slice(0,at)
-  let suffix=source.slice(at)
-  const home=target.pages[after].section
-  let section=home
-  const expected:string[][]=[]
-  for (const copy of selection) {
-    const {deck,index}=copy
-    const page=deck.pages[index]
-    if (!topic || topic!==deck.meta.topic.trim()) throw new Error('只能复用同一课题的页面。')
-    if (!page || deck.issue) throw new Error('来源文稿无法解析，请先检查原稿。')
+  function prepare(refs:string[],assets:Assets,index:number) {
     const paths=new Map<string,string>()
-    const refs=pageReferences(deck,page)
     for (const key of refs) {
-      const value=copy.images[key]
+      const value=assets[key]
       if (!imageKey(key) || !value || !/^data:image\/(png|jpeg|webp);base64,/.test(value)) {
         throw new Error('第 '+(index+1)+' 页缺少可用图片「'+key+'」，请先在原稿中重新关联。')
       }
@@ -93,6 +88,26 @@ export function copyPages(target:Deck,after:number,images:Assets,selection:PageC
       }
       if (dest!==key) paths.set(key,dest)
     }
+    return paths
+  }
+  return {added,prepare}
+}
+
+function insertPages(target:Deck,after:number,images:Assets,selection:PageCopy[]) {
+  const {added,prepare}=imageTransfer(target,images)
+  const {source,eol}=target
+  const at=target.pages[after].end
+  let prefix=source.slice(0,at)
+  let suffix=source.slice(at)
+  const home=target.pages[after].section
+  let section=home
+  const expected:string[][]=[]
+  for (const copy of selection) {
+    const {deck,index}=copy
+    const page=deck.pages[index]
+    if (!page || deck.issue) throw new Error('来源文稿无法解析，请先检查原稿。')
+    const refs=pageReferences(deck,page)
+    const paths=prepare(refs,copy.images,index)
     expected.push(refs.map(key=>paths.get(key) || key))
     let body=copyBody(copy,paths,eol)
     const next=page.chapter ? page.section : page.section || home
@@ -118,4 +133,90 @@ export function copyPages(target:Deck,after:number,images:Assets,selection:PageC
     if (actual.size!==new Set(keys).size || keys.some(key=>!actual.has(key))) throw new Error('图片路径检查失败，已取消插入。')
   })
   return {source:next,index:after+1,added}
+}
+
+export type Clip = {text:string; images:Assets; index:number} & (
+  {kind:'page'; deck:Deck; indices:number[]} | {kind:'block'; refs:string[]; parts:string[]}
+)
+
+// A clipboard snapshot is explicit and may cross topic boundaries. Never keep
+// unrelated image payloads alive after the source tab is closed.
+export function capture(deck:Deck,index:number,images:Assets,block?:number,selection?:number[]):Clip {
+  const page=deck.pages[index]
+  const indices=[...new Set(selection || [block ?? index])].sort((a,b)=>a-b)
+  if (deck.issue || !page || !indices.length || indices.some(i=>!(block===undefined?deck.pages[i]:page.blocks[i])))
+    throw new Error('请先确认文稿格式和选中内容。')
+  const refs=block===undefined ? [...new Set(indices.flatMap(i=>pageReferences(deck,deck.pages[i])))]
+    : pageReferences(deck,{...page,blocks:indices.map(i=>page.blocks[i])})
+  const media:Assets={}
+  for (const key of refs) {
+    if (!imageKey(key) || !images[key]) throw new Error('缺少图片「'+key+'」，请先在原稿中重新关联。')
+    media[key]=images[key]
+  }
+  if (block===undefined) {
+    // Page settings travel with the internal snapshot. Keep speaker notes
+    // out of plain text pasted into another application.
+    const text=indices.map(i=>{
+      const p=deck.pages[i]
+      const marker=p.optionsLine
+      return marker ? deck.source.slice(p.start,marker.start)+deck.source.slice(marker.end,p.end) : slice(deck.source,p)
+    }).join(deck.eol+'---'+deck.eol)
+    return {kind:'page',deck,index,indices,images:media,text}
+  }
+  const parts=indices.map(i=>{
+    const raw=slice(deck.source,page.blocks[i])
+    const style=scaledBlock(raw)
+    if (style.split && !indices.includes(i-1)) style.split=undefined
+    if (indices.length===1) style.group=undefined
+    return formatBlock(style.body,style,deck.eol)
+  })
+  return {kind:'block',text:parts.join(deck.eol+deck.eol),parts,index,images:media,refs}
+}
+
+export function pasteClip(target:Deck,index:number,images:Assets,clip:Clip,block=-1) {
+  const page=target.pages[index]
+  if (!page || target.issue) throw new Error('请先确认当前页和文稿格式。')
+  if (clip.kind==='page') {
+    const copies=clip.indices.map(i=>({deck:clip.deck,index:i,images:clip.images}))
+    return {...insertPages(target,index,images,copies),editing:undefined,indices:copies.map((_,i)=>index+1+i)}
+  }
+  const {added,prepare}=imageTransfer(target,images)
+  const paths=prepare(clip.refs,clip.images,clip.index)
+  const groups=new Map<string,string>()
+  const existing=pageFlow(target,page).blocks
+  const styles=clip.parts.map(scaledBlock)
+  const floating=styles.filter(b=>b.free)
+  const overlaps=floating.length && floating.every(({free:p})=>
+    existing.some(b=>b.free && b.free.x===p!.x && b.free.y===p!.y))
+  // Offset duplicates as a unit, even when only one member is near an edge.
+  const dx=overlaps?Math.min(18,...floating.map(b=>surfaceWidth-b.free!.x-b.free!.w)):0
+  const dy=overlaps?Math.max(0,Math.min(18,...floating.map(b=>surfaceHeight-b.free!.y-(b.height || 64)))):0
+  const parts=styles.map(style=>{
+    if (style.group) {
+      if (!groups.has(style.group)) groups.set(style.group,crypto.randomUUID())
+      style.group=groups.get(style.group)
+    }
+    const pos=style.free
+    if (pos) style.free=position(pos.x+dx,pos.y+dy,pos.w)
+    return formatBlock(normalizeEol(remapImages(style.body,paths),target.eol),style,target.eol)
+  })
+  const text=parts.join(target.eol+target.eol)
+  const row=block>=0 && rowAt(pageFlow(target,page),block)
+  const at=row ? row.start+(row.split?2:1) : page.blocks.length
+  const following=page.blocks[at]
+  const source=following
+    ? target.source.slice(0,following.start)+text+target.eol+target.eol+target.source.slice(following.start)
+    : appendBlock(target,page,text).source
+  if (new TextEncoder().encode(source).length>4*1024*1024) throw new Error('粘贴后文稿将超过 4 MB。')
+  const checked=parseDeck(source)
+  const result=checked.pages[index]
+  const editing=result?.blocks[at]
+  if (checked.issue || checked.pages.length!==target.pages.length || !editing ||
+      result.blocks.length!==page.blocks.length+parts.length || parts.some((part,i)=>slice(source,result.blocks[at+i])!==part))
+    throw new Error('无法单独插入此组件，请检查 Markdown 边界。')
+  const actual=new Set(pageReferences(checked,{...result,blocks:result.blocks.slice(at,at+parts.length)}))
+  const expected=new Set(clip.refs.map(key=>paths.get(key)||key))
+  if (actual.size!==expected.size || [...expected].some(key=>!actual.has(key)))
+    throw new Error('组件图片路径检查失败，已取消粘贴。')
+  return {source,index,added,editing,indices:parts.map((_,i)=>at+i)}
 }

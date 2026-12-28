@@ -1,4 +1,5 @@
 import {normalizeEol, patch, slice, type Deck, type Page} from './markdown'
+import {resizeStyle} from './arrange'
 import {blockRows, formatBlock, scaledBlock, type BlockStyle} from './scale'
 
 export function pageFlow(deck:Deck,page:Page) {
@@ -29,7 +30,7 @@ export function swapBlocks(deck:Deck,page:Page,a:number,b:number) {
 export function styleBlock(deck:Deck,page:Page,i:number,changes:Partial<BlockStyle>) {
   const span=page.blocks[i]
   const current=scaledBlock(slice(deck.source,span))
-  return patch(deck.source,span,formatBlock(current.body,{...current,...changes},deck.eol))
+  return patch(deck.source,span,formatBlock(current.body,resizeStyle(current,changes),deck.eol))
 }
 
 export function addBeside(deck:Deck,page:Page,i:number,body:string) {
