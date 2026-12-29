@@ -36,6 +36,14 @@ Facet v0.4 的主线是本地优先、基于 Markdown 的可视化学术演示�
 - `beamer.ts` 与 PowerPoint 共用 `exportGeometry.ts`，只在离屏副本上拆分可编辑对象和背景。普通文本转义，数学命令按白名单导出，复杂内容回退为图像。用 XeLaTeX 禁用 shell escape 编译两次，检查封面、页内导航、三线表、公式、裁剪和备注隔离。
 - 回归入口为 `tests/workbench.test.ts`、`tests/e2e/workbench.spec.ts` 和 `scripts/desktop-check.mjs`。浏览器测试在输出目录保存两份可编译样稿 `beamer.zip` 和 `sample.zip`。
 
+## v0.4.1 键盘和 AI 接入
+
+- 左栏键盘事件只绑定到 `Studio.tsx` 的缩略图按钮，调用 `Selection.tsx` 的同一套选页逻辑。保持焦点和滚动位置同步，切页不写入 Markdown 或撤销记录。勿全局拦截方向键。
+- `src/cli/` 复用文稿解析、组件语法、模板、公式和桌面图片校验。`scripts/build-cli.mjs` 生成单文件 `skills/facet/scripts/facet.cjs`。更改 CLI 后用 `pnpm build:cli` 刷新开发环境，正常启动与构建会自动生成。
+- `Settings.tsx` 在用户请求导出时加载 `aiKit.ts`。工具包只允许包含使用说明、界面配置和独立命令行脚本，勿包含文稿、用户配置和绝对路径。新增编辑操作需保留未知元数据、图片、布局、批注和原文件。测试见 `tests/cli.test.ts`、`tests/e2e/settings.spec.ts`、`tests/e2e/slides.spec.ts`。
+- AI 使用示例见 [Facet 工具说明](skills/facet/SKILL.md)。本地命令返回 JSON。静态检查不能替代导出前的版面检查。
+- 发布时由 Mac 任务在校验桌面更新文件后调用 `scripts/package-ai.mjs`，生成跨平台的 `Facet-<版本号>-AI.zip`。核对下载包中的三个文件、CLI 版本和实际离线执行结果。
+
 ## 启动与构建
 
 在仓库根目录使用 Node.js 24 和 pnpm 11。首次运行执行 `pnpm install`。

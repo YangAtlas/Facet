@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Copy, Folder, FolderOpen, FolderSymlink, X } from 'lucide-react'
+import { CheckCircle2, Copy, Download, Folder, FolderOpen, FolderSymlink, Terminal, X } from 'lucide-react'
 import { listReports } from './library'
 import type { useDeck } from './useDeck'
 import './settings.css'
@@ -75,6 +75,19 @@ export function Settings({doc,close}:{doc:ReturnType<typeof useDeck>;close:()=>v
             <p>「保存」和「另存为」的外部文件位置保持不变。</p>
           </>}
       </>}
+      {!choice && <div className="sd-ai-kit">
+        <h3><Terminal size={18}/>AI 工具包</h3>
+        <p>让 AI 直接创建、检查和修改 Markdown 幻灯片。工具包只含命令行工具与使用说明，不包含你的文稿。</p>
+        <button disabled={busy} onClick={()=>void run(async()=>{
+          const {exportAIKit}=await import('./aiKit')
+          const file=await exportAIKit()
+          if(file)setNotice('已导出 '+file)
+        })}><Download size={15}/>导出 AI 工具包</button>
+        <details><summary>如何使用</summary>
+          <p>解压后将 facet 文件夹放入 Codex 的 ~/.codex/skills/ 目录，重启 Codex，在新对话里输入「用 Facet 检查这份文稿」。</p>
+          <p>其他 AI 可阅读 SKILL.md 并执行 scripts/facet.cjs。需要 Node.js 20 或更高版本。修改结果另存为新文稿。</p>
+        </details>
+      </div>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status"><CheckCircle2 size={15}/>{notice}</p>}
     </section>

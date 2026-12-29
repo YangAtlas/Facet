@@ -29,7 +29,7 @@ export function useSelection(doc:Editor,editingIndex:number) {
     change({source:deck.source,index:current})
     doc.setEditor({editing:undefined,selection:next.length>1?{kind:'pages',indices:next,anchor}:undefined})
   }
-  function selectPage(i:number,event:MouseEvent) {
+  function selectPage(i:number,event:Click) {
     const anchor=selection?.kind==='pages'?selection.anchor:index
     const next=event.shiftKey ? range(anchor,i) : event.metaKey || event.ctrlKey ? toggle(pages,[i]) : [i]
     const current=next.includes(i)?i:next[0]

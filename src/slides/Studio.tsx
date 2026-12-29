@@ -117,6 +117,23 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
     setEditing(undefined)
     change({source, index:i})
   }
+  function browseThumb(event:React.KeyboardEvent<HTMLButtonElement>,i:number) {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return
+    let next:number
+    switch (event.key) {
+      case 'ArrowUp': next=Math.max(0,i-1); break
+      case 'ArrowDown': next=Math.min(pages.length-1,i+1); break
+      case 'Home': next=0; break
+      case 'End': next=pages.length-1; break
+      default: return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    selected.selectPage(next,event)
+    const target=navigator.current?.children[next] as HTMLButtonElement|undefined
+    target?.focus({preventScroll:true})
+    target?.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
   function switchView(next: View) {
     setEditing(undefined)
     setView(next)
@@ -484,8 +501,9 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
         <nav className="sd-thumbs" aria-label="幻灯片列表" ref={navigator}>
           {pages.map((p,i) => <button key={i} {...dragProps(i)} onContextMenu={e=>showMenu(e,i)}
             aria-label={'第 ' + (i + 1) + ' 页 ' + (p.title?.value || '未命名')} aria-current={i === index ? 'page' : undefined}
-            aria-pressed={selected.pages.includes(i)} title="Shift 连选，Ctrl 或 ⌘ 多选"
-            onClick={event=>selected.selectPage(i,event)}><span>{i+1}{p.options?.backup && <EyeOff aria-label="备用页" size={13}/>}
+            aria-pressed={selected.pages.includes(i)} title="↑ ↓ 切换，Shift 连选，Ctrl 或 ⌘ 多选"
+            onKeyDown={event=>browseThumb(event,i)}
+            onClick={event=>{event.currentTarget.focus({preventScroll:true});selected.selectPage(i,event)}}><span>{i+1}{p.options?.backup && <EyeOff aria-label="备用页" size={13}/>}
               {p.options?.comments?.some(c=>!c.resolved) && <MessageSquare size={12} aria-label="有待处理批注"/>}</span><Slide deck={deck} images={doc.images} index={i}/></button>)}
         </nav>
       </aside>}

@@ -6,6 +6,7 @@ build/icon.iconset/
 test-results/
 playwright-report/
 output/
+skills/facet/scripts/facet.cjs
 .DS_Store
 *.log
 *.facet

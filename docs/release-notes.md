@@ -1,32 +1,33 @@
-# Facet v0.4.0 · 课题素材库、批注与 Beamer 导出
+# Facet v0.4.1 · 键盘切页与离线 AI 工具包
 
-## 选择安装包
+## 下载
 
 | 系统 | 下载 |
 | --- | --- |
-| Windows 10 / 11 x64 | [安装版](https://github.com/YangAtlas/Facet/releases/download/v0.4.0/Facet-0.4.0-win-x64-setup.exe) · [便携版](https://github.com/YangAtlas/Facet/releases/download/v0.4.0/Facet-0.4.0-win-x64-portable.exe) |
-| Mac · Apple 芯片 | [arm64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.4.0/Facet-0.4.0-mac-arm64.dmg) |
-| Mac · Intel | [x64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.4.0/Facet-0.4.0-mac-x64.dmg) |
+| Windows 10 / 11 x64 | [安装版](https://github.com/YangAtlas/Facet/releases/download/v0.4.1/Facet-0.4.1-win-x64-setup.exe) · [便携版](https://github.com/YangAtlas/Facet/releases/download/v0.4.1/Facet-0.4.1-win-x64-portable.exe) |
+| Mac · Apple 芯片 | [arm64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.4.1/Facet-0.4.1-mac-arm64.dmg) |
+| Mac · Intel | [x64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.4.1/Facet-0.4.1-mac-x64.dmg) |
+| 跨平台 AI 工具包 | [Facet-0.4.1-AI.zip](https://github.com/YangAtlas/Facet/releases/download/v0.4.1/Facet-0.4.1-AI.zip) |
 
-Windows 推荐安装版。Mac 用户请按芯片类型下载 DMG，将 Facet 拖入「应用程序」。发布页中的 ZIP、YML 和 blockmap 文件供桌面更新程序使用。
+Windows 推荐安装版。Mac 用户请按芯片类型下载 DMG，将 Facet 拖入「应用程序」。Mac 的两个架构 ZIP、YML 和 blockmap 文件供桌面更新程序使用。
 
-## 新功能
+## 用方向键切换幻灯片
 
-- **课题素材库**　从同课题文稿自动汇集图片、公式、表格和已引用的文献。在底栏搜索、预览并插入，修改副本不会改动原稿。
-- **查找替换**　按 Ctrl / ⌘ + F，在当前页或整份文稿中查找术语、实验名称和指标。可逐项替换或一次全部替换，整批修改可一次撤销。
-- **批注**　从底栏给整页留言，或右击组件添加批注。可定位、解决和重新打开意见。移动组件后批注仍跟随原组件。
-- **原位替换图片**　保留图框尺寸、位置、裁剪、图注和来源。新图长宽比不同时会留白，也可切换为按新图比例显示。
-- **LaTeX Beamer**　在「检查与导出」中选择 Beamer，解压后用 XeLaTeX 编译 `main.tex` 两次。常规文字、表格和常用公式可编辑，复杂内容以图像呈现。
+修复了点击左侧缩略图后，上下方向键无法切换页面的问题。按 ↑ 或 ↓ 切换相邻页，Shift 配合方向键可连续选页，Home 和 End 跳到首尾页。缩略图列表自动滚动，文稿页序保持不变。编辑文字和微调自由定位组件仍使用原有快捷键。
 
-## 修复与改进
+## 用 AI 直接处理 Markdown 文稿
 
-- 恢复文稿时保护文稿库中较新的内容，避免旧草稿将其覆盖。
-- 局部导出时，章节导航和自动目录仅列出选定页面，保留原页码。
-- 改进带百分号、括号的图片路径处理，以及含误差项和单位的表格排名。
-- 修复备注和链接中特殊字符引起的解析或导出问题。
+下载上方 AI 工具包，或在 Facet 的「设置」中选择「导出 AI 工具包」。它可以独立运行，需 Node.js 20 或更高版本。支持根据六套模板新建文稿、查看大纲和组件、修改指定页面、添加批注、检查公式和图片，以及打包带图项目。
 
-## 升级与分享
+- **Codex**　解压后将整个 `facet` 文件夹放到 `~/.codex/skills/`，重启 Codex，在新对话中附上 Markdown 文稿。
+- **其他 AI 或命令行**　解压后阅读 `facet/SKILL.md`。在解压目录运行 `node facet/scripts/facet.cjs --help` 查看命令。
 
-- 桌面版可通过「版本更新」检查新版本。Windows 便携版和缺少开发者签名的 Mac 版请从本页手动安装。未签名的安装包可能触发系统提示。
-- 批注和备注随 Markdown、项目包及文稿库汇总一起分享。批注不会出现在放映、PDF、讲义、PNG、PPTX 和 Beamer 中。建议师生双方都使用 v0.4.0 或更高版本编辑带批注的文稿。
-- v0.1 系列需手动升级。如需编辑旧的 `.facet` 文件，请保留原件及 [v0.1.3](https://github.com/YangAtlas/Facet/releases/tag/v0.1.3)。
+可以这样试用。
+
+> 用 Facet 检查这份组会文稿的公式和图片，给第 3 页加一条批注，提醒我补充实验条件。另存为修订稿。
+
+工具包不包含个人文稿。请使用外部 Markdown 文件，修改结果另存为新文件。打包文稿时保留原图、批注与备注。排版溢出请在 Facet 的「检查与导出」中确认。
+
+## 版本更新
+
+桌面版可通过「版本更新」检查新版本。Windows 便携版和缺少开发者签名的 Mac 版请手动下载安装。未签名的安装包可能触发系统提示。

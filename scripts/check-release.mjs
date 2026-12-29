@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {load} from 'js-yaml'
+import {packageAI} from './package-ai.mjs'
 
 const [, ,platform,dir='release']=process.argv
 const {version}=JSON.parse(await readFile('package.json','utf8'))
@@ -31,3 +32,7 @@ for (const name of targets) {
   assert.equal(entry.sha512,hash.digest('base64'),'Digest mismatch for '+name)
 }
 console.log('Verified',manifest,'for',targets.join(', '))
+
+// The workflow uploads release/*.zip. Produce the platform-independent kit
+// once, after electron-builder has finished generating both Mac update ZIPs.
+if (platform==='mac') await packageAI(dir,version)

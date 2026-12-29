@@ -4,6 +4,30 @@ One source, many facets.
 
 Facet 是一款本地优先的学术演示编辑器。以 16:9 幻灯片为单位，手写每页的观点和证据，用 Markdown 保存。文稿库按课题整理从读论文到成果汇报的全过程。
 
+## v0.4.1 更新
+
+点击画布左侧任一缩略图，用 ↑ 和 ↓ 切换相邻页，按住 Shift 连续选择，Home 和 End 跳到首尾页。缩略图列表自动跟随当前页。方向键不会改变页序，输入框中的光标移动和自由组件微调保持原样。
+
+### 让 AI 直接处理文稿
+
+[下载 AI 工具包](https://github.com/YangAtlas/Facet/releases/download/v0.4.1/Facet-0.4.1-AI.zip)，或在「设置」中选择「导出 AI 工具包」。ZIP 只包含命令行工具、使用说明和配置，支持 Node.js 20 及以上版本，无需打开 Facet 或安装额外依赖。将解压后的 `facet` 文件夹放到 `~/.codex/skills/`，重启 Codex，在新对话里附上外部 Markdown 文件即可使用。其他 AI 可直接读取包内的 `SKILL.md` 并调用同一个命令行工具。
+
+> 用 Facet 检查这份组会文稿的公式和图片。在第 3 页第 1 个组件上加一条批注，提醒我补充实验条件。另存修订稿，保留原稿。
+
+从解压后的目录执行以下示例。打开 `周报.md` 即可继续在画布中编辑。
+
+```bash
+node facet/scripts/facet.cjs templates
+node facet/scripts/facet.cjs new 周报.md --template 组会汇报 --title "采样实验" --topic "数据选择"
+node facet/scripts/facet.cjs inspect 周报.md --page 2
+node facet/scripts/facet.cjs check 周报.md
+node facet/scripts/facet.cjs pack 周报.md --out 周报.zip
+```
+
+`apply` 可以按页和组件批量修改，详见 [操作示例](skills/facet/SKILL.md)。输出使用新文件名，跨目录另存时会复制引用图片。工具不读取当前窗口和应用缓存，请先保存为外部 Markdown。检查覆盖文稿结构、图片引用、公式和内部链接，排版溢出仍需在「检查与导出」中确认。分享项目包时注意其中保留的批注、备注和原图。
+
+源码开发可直接运行 `pnpm facet --help`。也可以先运行 `pnpm build:cli`，再调用 `node skills/facet/scripts/facet.cjs`。
+
 ## v0.4.0 新功能
 
 - **课题素材库**　将文稿归入课题，点击底栏「课题素材库」。按图片、公式、表格和文献筛选，或输入素材名、页标题、来源文稿名。素材来自当前文稿和同课题的其他在库文稿。插入的组件可以独立编辑，图片随组件复制，文献来自各页已有的引用。
@@ -12,9 +36,9 @@ Facet 是一款本地优先的学术演示编辑器。以 16:9 幻灯片为单�
 - **原位替换图片**　选中图片，在右侧点击「原位替换图片」。图框、位置、图注、来源和裁剪范围保持不变。新图比例不同会留白，点「按新图比例显示」可解除原图比例限制。
 - **Beamer**　点击「检查与导出」，选 Beamer 和导出范围，解压 ZIP。在包含 `main.tex` 的目录运行两次 `xelatex -no-shell-escape main.tex`。项目含独立图片和每页背景，可修改标题、常规正文、表格与常用公式。图表和复杂表达式保留为图像。建议使用带 ctex、Fandol、Latin Modern、TikZ、adjustbox 和 booktabs 的 TeX Live。编译后检查换行及字形。
 
-## 开始使用 v0.4.0
+## 开始使用 v0.4.1
 
-1. 从 [GitHub Releases](https://github.com/YangAtlas/Facet/releases/tag/v0.4.0) 下载并安装 Facet。首次打开会显示一份使用模拟数据的四页示例。
+1. 从 [GitHub Releases](https://github.com/YangAtlas/Facet/releases/tag/v0.4.1) 下载并安装 Facet。首次打开会显示一份使用模拟数据的四页示例。
 2. 点击顶部「新建演示」，或在右侧「版式」里点「从模板新建」，选择一套带封面的整场提纲。修改封面标题会同步更新文稿名。也可从空白页开始，或打开学术示例。切到「大纲」，每页一行。直接改章节和标题，拖动左侧页码调整顺序，点右侧箭头回到画布。
 3. 回到「画布」，从「版式」选择封面、图文、对照、流程、公式推导、实验分析或总结等单页模板。空页保留已写的标题，有正文时会在后面插入新页。常用页面可以「存为单页模板」，供本机复用。单页模板只保存版式和内容。要连图片一起复制，请用「复用页面」。
 4. 点击组件编辑图注、表格单元格、流程步骤、趋势图数据或 LaTeX 公式。用「主题」设置汇报人、单位和日期，默认使用学术蓝，也可选浙大蓝或青绿。
@@ -152,13 +176,14 @@ Facet 的编辑源文件仍为 Markdown。PPTX 和 Beamer 仅用于导出，不�
 
 ## 下载与安装
 
-已发布版本可从 [Releases](https://github.com/YangAtlas/Facet/releases) 下载。v0.1 用户首次升级需要手动安装 v0.4.0。继续使用旧 .facet 文件时请保留 [v0.1.3](https://github.com/YangAtlas/Facet/releases/tag/v0.1.3)。
+已发布版本可从 [Releases](https://github.com/YangAtlas/Facet/releases) 下载。v0.1 用户首次升级需要手动安装 v0.4.1。继续使用旧 .facet 文件时请保留 [v0.1.3](https://github.com/YangAtlas/Facet/releases/tag/v0.1.3)。
 
-| 平台 | 下载 v0.4.0 |
+| 平台 | 下载 v0.4.1 |
 | --- | --- |
-| Windows x64 | [安装版](https://github.com/YangAtlas/Facet/releases/download/v0.4.0/Facet-0.4.0-win-x64-setup.exe) · [便携版](https://github.com/YangAtlas/Facet/releases/download/v0.4.0/Facet-0.4.0-win-x64-portable.exe) |
-| Apple 芯片 Mac | [arm64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.4.0/Facet-0.4.0-mac-arm64.dmg) |
-| Intel Mac | [x64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.4.0/Facet-0.4.0-mac-x64.dmg) |
+| Windows x64 | [安装版](https://github.com/YangAtlas/Facet/releases/download/v0.4.1/Facet-0.4.1-win-x64-setup.exe) · [便携版](https://github.com/YangAtlas/Facet/releases/download/v0.4.1/Facet-0.4.1-win-x64-portable.exe) |
+| Apple 芯片 Mac | [arm64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.4.1/Facet-0.4.1-mac-arm64.dmg) |
+| Intel Mac | [x64 DMG](https://github.com/YangAtlas/Facet/releases/download/v0.4.1/Facet-0.4.1-mac-x64.dmg) |
+| 跨平台 AI 工具包 | [下载 ZIP](https://github.com/YangAtlas/Facet/releases/download/v0.4.1/Facet-0.4.1-AI.zip) · 需 Node.js 20 或更高版本 |
 
 ### 版本更新
 

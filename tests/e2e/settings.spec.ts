@@ -1,4 +1,43 @@
 import {expect,test} from '@playwright/test'
+import {readFile,writeFile} from 'node:fs/promises'
+import {execFileSync} from 'node:child_process'
+import JSZip from 'jszip'
+
+test('settings export a document-free offline CLI whose edits open directly on the canvas',async({page},info)=>{
+  await page.goto('/')
+  await page.getByLabel('幻灯片标题').fill('私人内容不得出现在工具包内')
+  const click=(name:string)=>page.getByRole('button',{name,exact:true}).click()
+  await click('设置')
+  const pending=page.waitForEvent('download')
+  await click('导出 AI 工具包')
+  const download=await pending
+  await download.saveAs(info.outputPath('Facet-AI.zip'))
+  const kit=await JSZip.loadAsync(await readFile(await download.path()))
+  expect(Object.keys(kit.files).filter(key=>!kit.files[key].dir).sort()).toEqual([
+    'facet/SKILL.md','facet/agents/openai.yaml','facet/scripts/facet.cjs',
+  ])
+  for(const path of ['SKILL.md','agents/openai.yaml','scripts/facet.cjs']){
+    expect(await kit.file('facet/'+path)!.async('string')).toBe(await readFile('skills/facet/'+path,'utf8'))
+  }
+  const cli=info.outputPath('facet.cjs')
+  await writeFile(cli,await kit.file('facet/scripts/facet.cjs')!.async('nodebuffer'))
+  const run=(...args:string[])=>JSON.parse(execFileSync(process.execPath,[cli,...args],{cwd:info.outputDir,encoding:'utf8'}))
+  expect(run('new','组会.md','--template','组会汇报','--title','采样对照').pageCount).toBe(8)
+  await writeFile(info.outputPath('edit.json'),JSON.stringify([
+    {op:'title',page:2,text:'实验分为两组'},
+    {op:'append',page:2,markdown:'::: columns\n基线条件\n+++\n实验条件 $x_1$\n:::'},
+    {op:'comment',page:2,block:1,text:'请说明抽样方法'},
+  ]))
+  expect(run('apply','组会.md','--patch','edit.json','--out','修订稿.md').ok).toBe(true)
+  await click('关闭设置')
+  await page.locator('input[type=file]').setInputFiles(info.outputPath('修订稿.md'))
+  await expect(page.locator('.sd-thumbs > button')).toHaveCount(8)
+  await page.locator('.sd-thumbs > button').nth(1).click()
+  await expect(page.getByLabel('幻灯片标题')).toHaveValue('实验分为两组')
+  await expect(page.locator('.sd-stage .sd-cols .katex')).toHaveCount(1)
+  await click('批注')
+  await expect(page.locator('.sd-comment')).toContainText('请说明抽样方法')
+})
 
 test('web settings explain storage and never suggest an inaccessible local path',async({page})=>{
   await page.goto('/')

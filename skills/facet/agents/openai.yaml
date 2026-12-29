@@ -1,0 +1,4 @@
+interface:
+  display_name: "Facet 学术演示"
+  short_description: "直接创建、检查和修改 Facet 的 Markdown 幻灯片与本地图片"
+  default_prompt: "用 $facet 检查这份组会文稿的页面结构和图片引用，并按我的要求修改指定页。"
