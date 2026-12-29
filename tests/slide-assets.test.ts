@@ -37,6 +37,13 @@ describe('academic layouts', () => {
 })
 
 describe('portable image references', () => {
+  it('decodes Markdown once and encodes unmatched parentheses in file names',()=>{
+    for (const key of ['assets/95%.png','assets/率)实验.png','assets/图%20.png','assets/图%2F.png']) {
+      const link=figureLink(key,'原图')
+      expect(figureFields(link)?.key).toBe(key)
+      expect([...references(parseDeck(link)).keys()]).toEqual([key])
+    }
+  })
   it('preserves labels, escaped paths and credits and skips code samples',()=>{
     const link = figureLink(ref,'图 [1]','A "B"')
     expect(figureFields(link)).toEqual({caption:'图 [1]',key:ref,credit:'A "B"',width:100})

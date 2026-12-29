@@ -3,9 +3,16 @@ export function ranks(header:string,values:string[]) {
   const sign=header.trim().endsWith('↑')?1:header.trim().endsWith('↓')?-1:0
   if (!sign) return []
   const parsed=values.map(text=>{
-    const value=text.trim().replace(/^\*\*(.*)\*\*$/,'$1').replace(/[−]/g,'-')
-    const m=/^([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*(%?)(?:\s*±\s*\d+(?:\.\d+)?%?)?\s*([a-zμ]+)?$/i.exec(value)
-    return m && Number.isFinite(+m[1]) ? {n:+m[1],unit:m[2]+(m[3]||'')} : null
+    const value=text.trim().replace(/^\*\*(.*)\*\*$/,'$1').replace(/^\$([^$]+)\$$/,'$1')
+      .replace(/−/g,'-').replace(/\\pm\b/g,'±').replace(/\\%/g,'%')
+    const parts=value.split('±')
+    if (parts.length>2) return null
+    const number=/^([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*(%|[a-zμ]+)?$/i
+    const [mean,error]=parts.map(part=>number.exec(part.trim()))
+    if (!mean || !Number.isFinite(+mean[1])) return null
+    if (parts.length===2 && (!error || !Number.isFinite(+error[1]) || +error[1]<0)) return null
+    if (mean[2] && error?.[2] && mean[2]!==error[2]) return null
+    return {n:+mean[1],unit:mean[2] || error?.[2] || ''}
   })
   if (new Set(parsed.flatMap(v=>v?[v.unit]:[])).size>1) return []
   const ordered=[...new Set(parsed.flatMap(v=>v?[v.n]:[]))].sort((a,b)=>(b-a)*sign)

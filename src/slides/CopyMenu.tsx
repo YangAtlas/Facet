@@ -1,5 +1,5 @@
 import {useLayoutEffect, useRef} from 'react'
-import {ClipboardPaste, Copy, Files} from 'lucide-react'
+import {ClipboardPaste, Copy, Files,MessageSquare} from 'lucide-react'
 import type {Clip} from './reuse'
 
 type Props={
@@ -9,10 +9,11 @@ type Props={
   copy:()=>void
   paste:()=>void
   duplicate:()=>void
+  review:()=>void
   close:()=>void
 }
 
-export function CopyMenu({position,component,clip,copy,paste,duplicate,close}:Props) {
+export function CopyMenu({position,component,clip,copy,paste,duplicate,review,close}:Props) {
   const ref=useRef<HTMLDivElement>(null)
   const shortcut=/Mac/.test(navigator.platform)?'⌘':'Ctrl+'
   const label=component?'组件':'幻灯片'
@@ -49,5 +50,6 @@ export function CopyMenu({position,component,clip,copy,paste,duplicate,close}:Pr
     <button role="menuitem" onClick={()=>run(copy)}><Copy/>复制{label}<kbd>{shortcut}C</kbd></button>
     <button role="menuitem" disabled={!clip} onClick={()=>run(paste)}><ClipboardPaste/>粘贴{clip && (clip.kind==='page'?'幻灯片':'组件')}<kbd>{shortcut}V</kbd></button>
     <button role="menuitem" onClick={()=>run(duplicate)}><Files/>创建副本<kbd>{shortcut}D</kbd></button>
+    <button role="menuitem" onClick={()=>run(review)}><MessageSquare/>添加批注</button>
   </div>
 }

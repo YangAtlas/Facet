@@ -9,6 +9,7 @@ const formats={
   pdf:['PDF','完整展开每一页，保留文稿原页码，不包含备注。'],
   png:['高清 PNG','每页 2400 × 1350 像素。多页导出为 ZIP 图片包。'],
   handout:['演讲讲义','在每页下方附上本页演讲备注，导出为 PDF。'],
+  beamer:['Beamer','导出 LaTeX 项目 ZIP。解压后用 XeLaTeX 编译 main.tex 两次。常规文字、表格和常用公式可编辑，复杂内容保留为图像。'],
 }
 type Mode=keyof typeof formats
 type Props={deck:Deck;index:number;selected:number[];images:Assets;close:()=>void;edit:(i:number)=>void}
@@ -75,7 +76,7 @@ export function ExportDialog({deck,index,selected,images,close,edit}:Props) {
     </fieldset>
     <footer>{error?<small role="alert">{error}</small>:<small role="status">{progress || result}</small>}
       <button className="sd-accent" disabled={!issues || issues.some(f=>f.fatal) || !!progress} onClick={run}>
-        <Download size={16}/>导出{format==='pptx'?' PPTX':format==='png'?' PNG':format==='handout'?'讲义':' PDF'}</button>
+        <Download size={16}/>导出{format==='pptx'?' PPTX':format==='png'?' PNG':format==='handout'?'讲义':format==='beamer'?' Beamer':' PDF'}</button>
     </footer>
   </dialog>
 }

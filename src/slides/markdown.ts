@@ -5,7 +5,13 @@ export type Citation={id:string;title:string;by:string;short:string}
 export function validCitations(value:unknown):value is Citation[] {
   return Array.isArray(value) && value.every(c=>c && ['id','title','by','short'].every(k=>typeof c[k]==='string'))
 }
-export type SlideOptions = {citations?:Citation[]; notes?:string; backup?:boolean; reveal?:'blocks'|'items'}
+export type Review={id:string;author:string;text:string;created:number;target?:string;resolved?:boolean}
+function validReviews(value:unknown):value is Review[] {
+  return Array.isArray(value) && value.every(r=>r && typeof r.id==='string' && typeof r.text==='string' &&
+    typeof r.author==='string' && Number.isFinite(r.created) && (r.target===undefined || typeof r.target==='string') &&
+    (r.resolved===undefined || typeof r.resolved==='boolean'))
+}
+export type SlideOptions = {citations?:Citation[]; comments?:Review[]; notes?:string; backup?:boolean; reveal?:'blocks'|'items'}
 export type Page = Span & {
   options?:SlideOptions
   optionsLine?:Span
@@ -36,7 +42,7 @@ function linesOf(source: string) {
 const boundary = /^---[ \t]*$/
 const blank = (s: string) => !s.trim()
 const heading = (line: Line, mark: '#' | '##'): Heading | undefined => {
-  const match = line.text.match(/^(#{1,2})([ \t]+|$)(.*)$/)
+  const match = line.text.match(/^(#{1,2})([ \t]+|$)(.*)$/s)
   if (match?.[1] !== mark) return
   return { start: line.end - match[3].length, end: line.end, value: match[3] }
 }
@@ -91,11 +97,11 @@ export function parseDeck(source: string) {
       first = close + 1
       start = lines[close].next
       for (const line of lines.slice(1,close)) {
-        const match = /^(title|theme|author|date|institute|category|topic|facetStyle)\s*:\s*(.*)$/.exec(line.text)
+        const match = /^(title|theme|author|date|institute|category|topic|facetStyle)\s*:\s*(.*)$/s.exec(line.text)
         if (!match) continue
         const key = match[1] as MetaKey
         const raw = match[2]
-        meta[key] = raw.replace(/^(['"])(.*)\1$/, '$2')
+        meta[key] = raw.replace(/^(['"])(.*)\1$/s, '$2')
         if (raw.startsWith('"')) {
           try { meta[key] = JSON.parse(raw) } catch { /* Preserve unfamiliar YAML. */ }
         }
@@ -118,12 +124,13 @@ export function parseDeck(source: string) {
     // Recognise page settings only in the preamble. Code examples and
     // malformed or unknown comments remain ordinary Markdown.
     if (!blocks.length && !optionsLine) {
-      const match=/^<!-- facet-slide: (\{.*\}) -->[ \t]*$/.exec(line.text)
+      const match=/^<!-- facet-slide: (\{.*\}) -->[ \t]*$/s.exec(line.text)
       if (match && !match[1].includes('-->')) {
         try {
           const value=JSON.parse(match[1])
           if ((value.notes===undefined || typeof value.notes==='string') &&
               (value.citations===undefined || validCitations(value.citations)) &&
+              (value.comments===undefined || validReviews(value.comments)) &&
               (value.backup===undefined || typeof value.backup==='boolean') &&
               [undefined,'blocks','items'].includes(value.reveal)) {
             options=value
@@ -191,11 +198,16 @@ export function linkedCover(deck:Deck) {
   return first.title?.value === deck.title && first.blocks.some(b=>slice(deck.source,b).startsWith('::: cover'))
 }
 
+// Pasted U+2028 and U+2029 are valid JSON, but older readers interpreted
+// them as line breaks, exposing the slide settings as ordinary content.
+function inlineJSON(value:string|SlideOptions) {
+  return JSON.stringify(value).replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029')
+}
 export function setMeta(deck:Deck,key:MetaKey,value:string) {
   const { source, headerEnd, eol } = deck
-  const name = key + ': ' + JSON.stringify(value)
+  const name = key + ': ' + inlineJSON(value)
   const front = source.slice(0, headerEnd)
-  const field = new RegExp('^'+key+'[ \\t]*:.*$', 'm')
+  const field = new RegExp('^'+key+'[ \\t]*:[^\\r\\n]*$', 'm')
   if (front.trim()) {
     if (field.test(front)) {
       return front.replace(field, () => name) + source.slice(headerEnd)
@@ -283,7 +295,7 @@ export function setSlideOptions(deck:Deck,indices:number[],changes:SlideOptions)
     const settings={...page.options,...changes}
     if (!settings.notes) delete settings.notes
     if (!settings.backup) delete settings.backup
-    const json=JSON.stringify(settings).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/--/g,'\\u002d\\u002d')
+    const json=inlineJSON(settings).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/--/g,'\\u002d\\u002d')
     const marker=json==='{}'?'':'<!-- facet-slide: '+json+' -->'
     if (page.optionsLine) {
       const end=slice(source,page.optionsLine).match(/\r?\n$/)?.[0] ?? ''

@@ -8,6 +8,14 @@ import {references} from '../src/slides/assets'
 import {formatBlock,scaledBlock} from '../src/slides/scale'
 
 describe('scientific slides',()=>{
+  it('compares LaTeX measurements and scientific notation without mixing percentages and ratios',()=>{
+    const table=importTable('\\begin{tabular}{lr}\n模型 & 精度 $\\uparrow$ \\\\ A & $95.7 \\pm 1.2$ \\\\ B & $89.2 \\pm 2.0$ \\\\ \\end{tabular}')
+    const cells=table.split('\n').map(row=>row.split('|')[2].trim())
+    expect(ranks(cells[0],cells.slice(2))).toEqual(['best','second'])
+    expect(ranks('误差 ↓',['1e-3 ± 2e-4','1.1e-3 ± 1e-4'])).toEqual(['best','second'])
+    expect(ranks('精度 ↑',['90 ± 1%','0.92'])).toEqual([])
+    expect(ranks('精度 ↑',['90 ± 1%','**92%**','-'])).toEqual(['second','best',''])
+  })
   it('pastes a rectangular Excel selection including missing measurements and ±',()=>{
     expect(importTable('方法\t准确率\t耗时\r\nA\t80 ± 3\t\r\nB\t90 ± 2\t15 s\r\n'))
       .toBe('| 方法 | 准确率 | 耗时 |\n| --- | ---: | ---: |\n| A | 80 ± 3 |  |\n| B | 90 ± 2 | 15 s |')

@@ -46,7 +46,7 @@ function setupIPC(){
     return {name:path.basename(result.filePath)}
   })
   register('export:file',async({name,type,bytes})=>{
-    const formats={pptx:'PowerPoint',png:'PNG',json:'Facet 主题',zip:'PNG 图片包'}
+    const formats={pptx:'PowerPoint',png:'PNG',json:'Facet 主题',zip:'ZIP 压缩包'}
     if(typeof type!=='string'||!Object.hasOwn(formats,type)||!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>512*1024*1024)
       throw new Error('导出内容无效或超过 512 MB。')
     const result=await dialog.showSaveDialog(main,{defaultPath:cleanName(name)+'.'+type,filters:[{name:formats[type],extensions:[type]}]})

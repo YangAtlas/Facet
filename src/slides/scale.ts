@@ -19,6 +19,7 @@ export function position(x:number,y:number,width:number):Position {
   return {x:clamp(x,0,surfaceWidth-w),y:clamp(y,0,surfaceHeight-minHeight),w}
 }
 export type BlockStyle = {
+  anchor?:string
   free?:Position
   group?:string
   z?:number
@@ -35,12 +36,13 @@ export const widthOf = (style:BlockStyle) => style.free ? Math.round(style.free.
 export const alignmentOf = (style:BlockStyle) => style.align ?? (style.width===undefined && style.percent<100?'center':'left')
 export const originalSize = {percent:100, width:undefined, height:undefined}
 
-const layoutMark = /\r?\n<!-- facet-layout:((?: (?:align=(?:left|center|right)|(?:width|height|split)=\d{1,3}|(?:x|y|w|z)=\d{1,5}|locked=1|group=[a-z0-9-]{1,40}))+?) -->$/
+const layoutMark = /\r?\n<!-- facet-layout:((?: (?:align=(?:left|center|right)|(?:width|height|split)=\d{1,3}|(?:x|y|w|z)=\d{1,5}|locked=1|(?:group|anchor)=[a-z0-9-]{1,40}))+?) -->$/
 export function scaledBlock(raw:string):StyledBlock {
   const layout = layoutMark.exec(raw)
   const style:BlockStyle = {percent:100}
   if (layout?.index) {
     const props = Object.fromEntries(layout[1].trim().split(' ').map(item=>item.split('=')))
+    if (props.anchor) style.anchor=props.anchor
     if (props.align) style.align=props.align as BlockStyle['align']
     if (props.width) style.width=clamp(+props.width,minWidth,100)
     if (props.height) style.height=clamp(+props.height,minHeight,maxHeight)
@@ -68,6 +70,7 @@ export function formatBlock(body:string,style:BlockStyle,eol:string) {
   if (!body.trim()) return body
   const text = withScale(body,style.percent,eol)
   const fields:string[]=[]
+  if (style.anchor) fields.push('anchor='+style.anchor)
   if (style.align) fields.push('align='+style.align)
   if (style.width!==undefined) fields.push('width='+clamp(style.width,minWidth,100))
   if (style.height!==undefined) fields.push('height='+clamp(style.height,minHeight,maxHeight))

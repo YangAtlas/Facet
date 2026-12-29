@@ -1,10 +1,13 @@
 import {ExportDialog} from './ExportDialog'
+import {FindDialog} from './Workbench'
+import {Reviews} from './Reviews'
+import {MaterialsDialog} from './MaterialsDialog'
 import {Citations} from './Citations'
 import {withDefaultStyle} from './ThemeSettings'
 import {gallery} from './results'
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import {
-  AlertTriangle, ArrowDown, ArrowUp, BookOpen, Check, EyeOff, LayoutGrid,
+  AlertTriangle, ArrowDown, ArrowUp, BookOpen, Check, EyeOff, LayoutGrid, MessageSquare, Search, LibraryBig,
   ClipboardPaste, Code2, Copy, CopyPlus, Files, Download, FilePlus2, FolderOpen, Layers, ListTree, Monitor, Play,
   Paintbrush, Plus, Redo2, Save, SaveAll, Settings as SettingsIcon, Trash2, Undo2, X, Palette,
 } from 'lucide-react'
@@ -68,6 +71,13 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
   const theme = useRef<HTMLDialogElement>(null)
   const [themeOpen,setThemeOpen] = useState(false)
   const [citing,setCiting]=useState(false)
+  const [tool,setTool]=useState<'find'|'materials'|'review'>()
+  const pending=pages.reduce((n,p)=>n+(p.options?.comments?.filter(c=>!c.resolved).length||0),0)
+  const tools={doc,close:()=>setTool(undefined),locate:(i:number,block?:number)=>{
+    select(i)
+    doc.setEditor({view:'画布',editing:block===undefined?undefined:pages[i].blocks[block],focusField:false})
+    setTool(undefined)
+  }}
   const [library,setLibrary] = useState(false)
   const [settings,setSettings] = useState(false)
   useEffect(()=>{
@@ -231,7 +241,7 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
     }
     // Keep a positioned text field in its column while the author clears it or
     // adds a paragraph. A bare blank line otherwise starts a new Markdown block.
-    const positioned = block.free || row?.split || block.align || block.width || block.height || block.percent!==100
+    const positioned = block.anchor || block.free || row?.split || block.align || block.width || block.height || block.percent!==100
     if (positioned && !result.issue && !body.trimStart().startsWith(':::') &&
       (!body.trim() || /\n[ \t]*$/.test(body) || result.pages[index].blocks.length!==page.blocks.length)) {
       text=formatBlock('::: text'+eol+body+eol+':::',block,eol)
@@ -355,6 +365,8 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
       if (!field(e.target) && selected.shortcut(e)) return
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase()
+        if(k==='f' && !issue){e.preventDefault();setTool('find');return}
+        if(k==='m' && e.altKey && !issue){e.preventDefault();setTool('review');return}
         if ((k==='tab' && e.ctrlKey || k==='pageup' || k==='pagedown') && doc.tabs.length>1) {
           e.preventDefault()
           const n=doc.tabs.findIndex(t=>t.id===doc.project)
@@ -427,6 +439,7 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
       if (!library && !reuse && !document.querySelector('dialog[open]') && view==='画布') void importFiles(Array.from(e.dataTransfer.files))
     }}}>
     {menu && <CopyMenu position={menu} component={editingIndex>=0} clip={clip}
+      review={()=>setTool('review')}
       copy={()=>copy(editingIndex>=0?editingIndex:undefined)} paste={()=>clip && void doc.paste(clip,pasteAt,clip.kind==='page'?toPage:index)}
       duplicate={duplicate} close={()=>setMenu(undefined)}/>}
     <DocumentTabs doc={doc} add={()=>showTemplates()}/>
@@ -455,7 +468,7 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
         <button title="保存 Markdown" disabled={doc.busy} onClick={() => void doc.save()}><Save size={16}/>保存</button>
         {window.facetDesktop && <button aria-label="另存为" title="另存为" disabled={doc.busy} onClick={() => void doc.save(true)}><SaveAll size={16}/></button>}
         <button title="导出 PDF" aria-label="导出 PDF" disabled={exporting} onClick={() => void print()}><Download size={16}/>PDF</button>
-        <button className="sd-output" aria-label="检查与导出" title="检查与导出 · PPTX / PDF / PNG / 讲义" disabled={exporting || doc.busy} onClick={()=>setOutput(true)}>检查与导出</button>
+        <button className="sd-output" aria-label="检查与导出" title="检查与导出 · PPTX / PDF / PNG / 讲义 / Beamer" disabled={exporting || doc.busy} onClick={()=>setOutput(true)}>检查与导出</button>
         <button className="sd-accent" onClick={()=>present()}><Play size={14} fill="currentColor"/>放映</button>
       </div>
     </header>
@@ -472,7 +485,8 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
           {pages.map((p,i) => <button key={i} {...dragProps(i)} onContextMenu={e=>showMenu(e,i)}
             aria-label={'第 ' + (i + 1) + ' 页 ' + (p.title?.value || '未命名')} aria-current={i === index ? 'page' : undefined}
             aria-pressed={selected.pages.includes(i)} title="Shift 连选，Ctrl 或 ⌘ 多选"
-            onClick={event=>selected.selectPage(i,event)}><span>{i+1}{p.options?.backup && <EyeOff aria-label="备用页" size={13}/>}</span><Slide deck={deck} images={doc.images} index={i}/></button>)}
+            onClick={event=>selected.selectPage(i,event)}><span>{i+1}{p.options?.backup && <EyeOff aria-label="备用页" size={13}/>}
+              {p.options?.comments?.some(c=>!c.resolved) && <MessageSquare size={12} aria-label="有待处理批注"/>}</span><Slide deck={deck} images={doc.images} index={i}/></button>)}
         </nav>
       </aside>}
       <main className="sd-work">
@@ -547,6 +561,9 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
       <button className="sd-category" disabled={doc.busy} onClick={()=>showLibrary(deck.meta.topic.trim())}><FolderOpen size={14}/>{deck.meta.topic||'未归档'} / {labelFor(folderOf(deck.meta.category),labels)}</button>
       <span role="status"><Check size={13}/>{doc.notice || (doc.draftFailed || doc.libraryError ? '本机草稿不可用' :
         doc.dirty ? '本机文稿 · 未保存到文件' : doc.file.name || (source === sample ? '示例演示 · 模拟数据' : '本机文稿'))}</span>
+      <button className="sd-utility" title="查找替换 · Ctrl / ⌘ + F" aria-label="查找替换" disabled={doc.busy || !!issue} onClick={()=>setTool('find')}><Search size={14}/><span>查找替换</span></button>
+      <button className="sd-utility" title="批注" aria-label="批注" disabled={doc.busy || !!issue} onClick={()=>setTool('review')}><MessageSquare size={14}/><span>批注</span>{pending>0 && <b>{pending}</b>}</button>
+      <button className="sd-utility" title="课题素材库" aria-label="课题素材库" disabled={doc.busy || !!issue} onClick={()=>{setEditing(undefined);setTool('materials')}}><LibraryBig size={14}/><span>课题素材库</span></button>
       <button disabled={doc.busy || !!issue} onClick={()=>{setEditing(undefined);setCiting(true)}}><BookOpen size={14}/>文献库</button>
       <button className="sd-settings-button"  disabled={doc.busy} title="设置" onClick={()=>setSettings(true)}><SettingsIcon size={14}/>设置</button>
       {window.facetDesktop?.updates && <Updates doc={doc}/>}
@@ -563,6 +580,9 @@ export default function Studio({doc}: {doc:ReturnType<typeof useDeck>}) {
       library={()=>{setReuse(false);showLibrary()}}/>}
     {output && <ExportDialog deck={deck} index={index} images={doc.images} selected={selected.pages}
       edit={i=>{select(i);setView('画布');setOutput(false)}} close={()=>setOutput(false)}/>}
+    {tool==='find' && <FindDialog {...tools}/>}
+    {tool==='review' && <Reviews {...tools} selected={selected.ids.length===1?editingIndex:-1}/>}
+    {tool==='materials' && <MaterialsDialog {...tools} library={()=>{setTool(undefined);showLibrary()}}/>}
     {citing && <Citations deck={deck} index={index} change={change} close={()=>setCiting(false)}/>}
     {settings && <Settings doc={doc} close={()=>setSettings(false)}/>}
     {library && <Library doc={doc} labels={labels} initialTopic={initialTopic} settings={()=>setSettings(true)} updateLabels={setLabels} close={()=>setLibrary(false)}

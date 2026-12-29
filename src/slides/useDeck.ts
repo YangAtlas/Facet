@@ -4,7 +4,7 @@ import { parseDeck, type Frame } from './markdown'
 import { blank, sample } from './templates'
 import { copyLibrary, entryFor, picturesFor, writeEntry, type DocumentEntry } from './library'
 import { copyPages, pasteClip, type Clip, type PageCopy } from './reuse'
-import { addRaster, libraryBytes, total, bundle, draftImages, imageKey, linkedImages, openBundle, referencedAssets, references, type Assets } from './assets'
+import { addRaster, libraryBytes, total, bundle, draftImages, validImagePath, linkedImages, openBundle, referencedAssets, references, type Assets } from './assets'
 
 import {librarySession, persist, push, restore, session, tabTitle, type Session} from './sessions'
 
@@ -40,8 +40,8 @@ export function useDeck() {
   const desktop = window.facetDesktop
   const order=JSON.stringify(tabs.map(t=>[t.id,tabTitle(t)]))
   useEffect(() => {
-    if (!restoring) setDraftFailed(!persist({source,index},project,tabs))
-  }, [source,index,project,order,restoring])
+    if (!restoring && !imageError) setDraftFailed(!persist({source,index},project,tabs))
+  }, [source,index,project,order,restoring,imageError])
   useEffect(() => {
     if (!restoring) return
     async function recover() {
@@ -49,8 +49,18 @@ export function useDeck() {
       const entry=await entryFor(id)
       const value=await picturesFor(id) ?? await draftImages(id)
       storage.created=entry?.created ?? entry?.updated ?? Date.now()
-      if (entry?.trashed) {
+      // The draft cache and the library can fail independently. Never replay
+      // stale localStorage over a newer, successful library write.
+      const conflict=entry && !entry.trashed && entry.source!==source
+      if (conflict && storage.draftTime!==undefined && entry.updated>storage.draftTime) {
+        storage.saved={source:entry.source,images:value}
+        update({deck:parseDeck(entry.source),images:value})
+        setNotice('已恢复文稿库中较新的版本')
+      } else if (entry?.trashed || conflict) {
+        // A newer unsynced draft or a legacy draft with no timestamp may
+        // contain real edits. Recover it separately, keeping the original.
         const fresh=crypto.randomUUID()
+        if (conflict) setNotice('草稿与文稿库内容不同，已单独恢复草稿，原稿仍在文稿库中')
         setWorkspace({project:fresh,recover:false,tabs:tabs.map(t=>t.id===id?{...t,images:value,id:fresh}:t)})
       } else {
         if (entry?.source===source) storage.saved={source,images:value}
@@ -82,7 +92,7 @@ export function useDeck() {
     update({images:next})
     setImageError(false)
   }
-  const paths = JSON.stringify(missing.filter(key => imageKey(key)))
+  const paths = JSON.stringify(missing.filter(validImagePath))
   useEffect(() => {
     if (!file.token || !desktop || paths === '[]' || busy) return
     let cancelled = false
@@ -144,6 +154,11 @@ export function useDeck() {
   }
   function insertCopies(copies:PageCopy[]) {
     return insert(copyPages(deck,index,images,copies),'已插入 '+copies.length+' 页')
+  }
+  async function insertMaterial(clip:Clip) {
+    const next=pasteClip(deck,index,images,clip)
+    await insert(next,'已插入课题素材')
+    update({view:'画布',editing:next.editing,focusField:false,selection:undefined})
   }
   async function paste(clip:Clip,block:number,after=index) {
     try {
@@ -293,8 +308,8 @@ export function useDeck() {
     } finally {setBusy(false)}
   }
   function canLeave(saved=!libraryError) {
-    if (busy) return false
-    if (persist({source,index},project,tabs) && !imageError && saved) return true
+    if (busy || restoring) return false
+    if (!imageError && persist({source,index},project,tabs) && saved) return true
     return !dirty || window.confirm('无法保存本机草稿，离开将丢失未保存内容。仍然离开？')
   }
   useEffect(() => {
@@ -330,7 +345,7 @@ export function useDeck() {
         const existing=tabs.find(t=>t.file.token===doc.token)
         if (existing) {activate(existing);return}
         try {
-          const keys = [...references(parseDeck(doc.source)).keys()].filter(key => imageKey(key))
+          const keys = [...references(parseDeck(doc.source)).keys()].filter(validImagePath)
           const next = keys.length ? await linkedImages(await desktop.slideImages({token:doc.token,refs:keys})) : {}
           activate(session(doc,next))
         } catch(e) {
@@ -395,7 +410,7 @@ export function useDeck() {
     tabs:tabs.map(t=>({id:t.id,title:tabTitle(t),modified:!!t.file.token && (t.file.source!==t.deck.source || t.imageDirty)})),
     editor:current,setEditor:(value:Partial<Pick<Session,'view'|'editing'|'panel'|'focusField'|'selection'>>)=>update(value),
     open, save, paste, setNotice, busy:busy || restoring, file, dirty,
-    images, refs, missing, importImages, insertCopies, resume, project, libraryError,
+    images, refs, missing, importImages, insertCopies, insertMaterial, resume, project, libraryError,
     flush,moveLibrary,
     canUndo: history.past.length > 0, canRedo: history.future.length > 0,
     error, setError, notice, draftFailed:draftFailed || imageError }

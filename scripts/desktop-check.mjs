@@ -12,7 +12,11 @@ const archive = path.join(dir,'archive.zip')
 let app
 try {
   const env = { ...process.env, FACET_DEV_URL: '' }
-  app = await electron.launch({args:['--user-data-dir=' + path.join(dir, 'profile'), '.'], env, timeout:20000})
+  const executablePath=process.env.FACET_EXECUTABLE
+  const args=['--user-data-dir='+path.join(dir,'profile'),'--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding']
+  if(!executablePath) args.push('.')
+  const launch=()=>electron.launch({executablePath,args,env,timeout:20000})
+  app = await launch()
   const page = await app.firstWindow()
   page.setDefaultTimeout(15000)
   await app.evaluate(({dialog}, {markdown, output, archive}) => {
@@ -64,6 +68,9 @@ try {
   await expect(page.getByLabel('幻灯片标题')).toHaveValue('第二个文件')
   await page.getByRole('button',{name:'保存',exact:true}).click()
   await expect.poll(()=>readFile(second,'utf8')).toContain('第二个文件')
+  // The file may already be on disk while the renderer awaits the IPC reply.
+  await expect(page.locator('.sd-doc-strip')).not.toHaveAttribute('inert','')
+  await expect(page.locator('.sd-doc-tab [aria-selected=true] i')).toHaveCount(0)
   await page.keyboard.press('ControlOrMeta+w')
   await expect(page.getByRole('tab')).toHaveCount(1)
   await page.getByLabel('幻灯片标题').fill('一次桌面验证')
@@ -123,6 +130,12 @@ try {
   await expect(page.getByRole('dialog')).toContainText('已导出 test.png',{timeout:30000})
   const raster=await readFile(path.join(dir,'test.png'))
   expect([raster.readUInt32BE(16),raster.readUInt32BE(20)]).toEqual([2400,1350])
+  await page.getByRole('button',{name:'Beamer',exact:true}).click()
+  await page.getByRole('button',{name:'导出 Beamer'}).click()
+  await expect(page.getByRole('dialog')).toContainText('已导出 archive.zip',{timeout:30000})
+  const beamer=await JSZip.loadAsync(await readFile(archive))
+  expect(await beamer.file('main.tex').async('string')).toContain('示例校徽')
+  expect(beamer.file(/-figure-\d+\.png$/).length).toBeGreaterThan(0)
   await page.getByLabel('关闭导出').click()
   await page.getByLabel('撤销').click()
   await page.getByLabel('撤销').click()
@@ -209,7 +222,7 @@ try {
     }
   }))
   await app.close()
-  app=await electron.launch({args:['--user-data-dir=' + path.join(dir,'profile'),'.'],env,timeout:20000})
+  app=await launch()
   const again=await app.firstWindow()
   again.setDefaultTimeout(12000)
   await expect(again.getByLabel('幻灯片标题')).toHaveValue('移库后更新的实验页')
@@ -220,7 +233,7 @@ try {
   await expect(again.getByLabel('当前文稿库路径')).toHaveText(root)
   await again.getByLabel('关闭设置').click()
   await again.getByLabel('关闭文稿库').click()
-  console.log('Desktop save, PDF, cross-report reuse, folder migration, restart and images passed.')
+  console.log('Desktop save, PDF, PNG, PPTX, Beamer, cross-report reuse, folder migration, restart and images passed.')
 } finally {
   await app?.close()
   await rm(dir, { recursive:true, force:true })

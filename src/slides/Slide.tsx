@@ -26,17 +26,18 @@ type Props = {
   step?:number
   onSteps?:(count:number)=>void
   print?:boolean
+  scope?:number[]
   onOverflow?: (over: boolean) => void
 }
 
 // Use one physical canvas size for editing, previews and presenting.
-export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onResize, onOverflow,onJump,step,onSteps,print,selected=[],onTransform}: Props) {
+export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onResize, onOverflow,onJump,step,onSteps,print,scope,selected=[],onTransform}: Props) {
   const page = deck.pages[index]
   const {meta} = deck
   const {css,s}=typography(deck)
   const flow=pageFlow(deck,page)
   const cover = page.blocks.some(b => slice(deck.source,b).startsWith('::: cover'))
-  const chapters = chaptersOf(deck)
+  const chapters = chaptersOf(deck,scope)
   const host = useRef<HTMLDivElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const gestures=useTransform(surface,flow.blocks,selected,onTransform)
@@ -66,7 +67,7 @@ export function Slide({deck, index, images = {}, editing, onHeading, onEdit, onR
   }, [page,step,onSteps])
   const title = page.title?.value || ''
   const number = (i: number) => String(i).padStart(2, '0')
-  return <NavigationContext.Provider value={{deck,index,chapters,jump:onJump,print}}>
+  return <NavigationContext.Provider value={{deck,index,chapters,jump:onJump,print,scope}}>
     <ImageContext.Provider value={images}><div className="sd-frame" ref={host}>
     <article data-theme={meta.theme} className={'sd-slide' + (onEdit ? ' sd-editable' : '') + (cover ? ' sd-cover' : '')}
       style={{...css,transform: 'scale(' + scale + ')'}}>

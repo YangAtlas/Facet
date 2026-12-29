@@ -19,6 +19,38 @@ async function newBlank(page:Page) {
 const image = (page:Page) => page.locator('.sd-stage .sd-figure img')
 const loaded = (page:Page) => expect.poll(()=>image(page).first().evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0)
 
+test('a ZIP image with a literal percent and parenthesis survives caption editing, tab paste and reopening',async({page})=>{
+  const path='assets/准确率 95%)复测.png'
+  const data=await readFile(png)
+  const zip=new JSZip()
+  zip.file(path,data)
+  zip.file('实验.md','## 原始图\r\n\r\n![原图](assets/准确率%2095%25%29复测.png)\r\n')
+  await page.goto('/')
+  const open=async(buffer:Buffer)=>{
+    const count=await page.getByRole('tab').count()
+    await page.locator('input[type=file]').setInputFiles({name:'图片.zip',mimeType:'application/zip',buffer})
+    await expect(page.getByRole('tab')).toHaveCount(count+1)
+    await loaded(page)
+  }
+  await open(await zip.generateAsync({type:'nodebuffer'}))
+  await image(page).click()
+  await page.getByLabel('图注',{exact:true}).fill('复测')
+  await page.getByRole('button',{name:'复制组件',exact:true}).click()
+  await page.getByLabel('新建演示').click()
+  await page.getByRole('button',{name:/空白演示/}).click()
+  await page.getByLabel('粘贴组件').click()
+  await loaded(page)
+  await expect(image(page)).toHaveAttribute('alt','复测')
+  const download=page.waitForEvent('download')
+  await page.getByRole('button',{name:'保存',exact:true}).click()
+  const bytes=await readFile(await (await download).path())
+  const saved=await JSZip.loadAsync(bytes)
+  expect(await saved.file(path)!.async('nodebuffer')).toEqual(data)
+  expect(await saved.file(/\.md$/)[0].async('string')).toContain('95%25%29')
+  await open(bytes)
+  await expect(image(page)).toHaveAttribute('alt','复测')
+})
+
 test('figure editing, relayout, local draft, project ZIP and PDF keep the same raster',async({page},info)=>{
   await newBlank(page)
   await page.getByRole('button',{name:'版式'}).click()

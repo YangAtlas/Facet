@@ -1,7 +1,7 @@
 import JSZip from 'jszip'
 import { parseDeck, setMeta } from './markdown'
 import { categories, type Category } from './templates'
-import { imageKey, readProject, referencedAssets, references, type Assets } from './assets'
+import { validImagePath, readProject, referencedAssets, references, type Assets } from './assets'
 
 export type DocumentEntry = {
   id:string
@@ -203,7 +203,7 @@ export async function collection(entries:Report[],labels:Labels,load=picturesFor
         const images = referencedAssets(refs,await load(doc.id) || {})
         for (const key of refs.keys()) {
           const data = images[key]
-          if (!data || !imageKey(key)) {
+          if (!data || !validImagePath(key)) {
             lines.push('','> 图片待关联　'+plain(key))
             continue
           }

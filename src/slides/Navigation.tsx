@@ -3,14 +3,17 @@ import {Pencil} from 'lucide-react'
 import type {Deck} from './markdown'
 
 type Destination = {label:string;index:number}
-type Navigation = {deck:Deck; index:number; chapters:Destination[]; jump?:(i:number)=>void; print?:boolean}
+type Navigation = {deck:Deck; index:number; chapters:Destination[]; jump?:(i:number)=>void; print?:boolean; scope?:number[]}
 export const NavigationContext = createContext<Navigation | null>(null)
 
-export function chaptersOf(deck:Deck) {
+export function chaptersOf(deck:Deck,scope?:number[]) {
   const found = new Map<string,number>()
-  deck.pages.forEach(({section},i)=>{
+  function add(i:number) {
+    const {section}=deck.pages[i]
     if (section && !found.has(section)) found.set(section,i)
-  })
+  }
+  if (scope) scope.forEach(add)
+  else deck.pages.forEach((_,i)=>add(i))
   return Array.from(found,([label,index])=>({label,index}))
 }
 
@@ -43,8 +46,10 @@ export function MarkdownLink({href,children}:{href:string;children:ReactNode}) {
 
 export function Contents({title}:{title:string}) {
   const nav = useContext(NavigationContext)!
-  const entries = nav.chapters.length ? nav.chapters : nav.deck.pages.flatMap((page,i)=>
-    i!==nav.index && page.title?.value ? [{index:i,label:page.title.value}] : [])
+  const entries = nav.chapters.length ? nav.chapters : (nav.scope ?? nav.deck.pages.map((_,i)=>i)).flatMap(i=>{
+    const label=nav.deck.pages[i].title?.value
+    return i!==nav.index && label ? [{index:i,label}] : []
+  })
   return <div className="sd-toc">
     {title && <h3>{title}</h3>}
     {entries.map(({label,index})=><PageLink key={index} target={index} label={label}>

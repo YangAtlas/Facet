@@ -1,5 +1,5 @@
 import { Marked } from 'marked'
-import { imageBytes, imageKey, libraryBytes, references, total, single, type Assets } from './assets'
+import { imageBytes, imageHref, imageKey, validImagePath, libraryBytes, references, total, single, type Assets } from './assets'
 import { pageFlow, rowAt } from './flow'
 import { scaledBlock, formatBlock, position, surfaceHeight, surfaceWidth } from './scale'
 import { appendBlock, normalizeEol, parseDeck, slice, type Deck, type Page } from './markdown'
@@ -30,7 +30,7 @@ function remapImages(raw:string,paths:Map<string,string>) {
       throw new Error('无法安全更新图片路径，请检查原页中的图片链接。')
     }
     const pos=at+match[0].length
-    output+=text.slice(start,pos)+key.split('/').map(encodeURIComponent).join('/')
+    output+=text.slice(start,pos)+imageHref(key)
     start=pos+token.href.length
   })
   return output+text.slice(start)
@@ -67,7 +67,7 @@ function imageTransfer(target:Deck,images:Assets) {
     const paths=new Map<string,string>()
     for (const key of refs) {
       const value=assets[key]
-      if (!imageKey(key) || !value || !/^data:image\/(png|jpeg|webp);base64,/.test(value)) {
+      if (!validImagePath(key) || !value || !/^data:image\/(png|jpeg|webp);base64,/.test(value)) {
         throw new Error('第 '+(index+1)+' 页缺少可用图片「'+key+'」，请先在原稿中重新关联。')
       }
       let dest=byContent.get(value)
@@ -150,7 +150,7 @@ export function capture(deck:Deck,index:number,images:Assets,block?:number,selec
     : pageReferences(deck,{...page,blocks:indices.map(i=>page.blocks[i])})
   const media:Assets={}
   for (const key of refs) {
-    if (!imageKey(key) || !images[key]) throw new Error('缺少图片「'+key+'」，请先在原稿中重新关联。')
+    if (!validImagePath(key) || !images[key]) throw new Error('缺少图片「'+key+'」，请先在原稿中重新关联。')
     media[key]=images[key]
   }
   if (block===undefined) {
@@ -166,6 +166,8 @@ export function capture(deck:Deck,index:number,images:Assets,block?:number,selec
   const parts=indices.map(i=>{
     const raw=slice(deck.source,page.blocks[i])
     const style=scaledBlock(raw)
+    // The review belongs to the source component, not to the new copy.
+    style.anchor=undefined
     if (style.split && !indices.includes(i-1)) style.split=undefined
     if (indices.length===1) style.group=undefined
     return formatBlock(style.body,style,deck.eol)

@@ -54,7 +54,7 @@ export async function renderPages<T>(deck:Deck,images:Assets,{ids,notes}:Output,
   try {
     flushSync(()=>root.render(<main className="sd-app sd-print" style={{display:'block',height:'auto'}}>
       {ids.map(i=><section id={'slide-'+(i+1)} className="facet-page" key={i} style={{width:1200,height:notes?975:675,padding:0}}>
-        <Slide print deck={deck} index={i} images={images}/>
+        <Slide print deck={deck} index={i} images={images} scope={ids}/>
         {notes && <div className="sd-handout">{deck.pages[i].options?.notes}</div>}
       </section>)}
     </main>))

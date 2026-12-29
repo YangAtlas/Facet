@@ -1,3 +1,4 @@
+import {geometry,hideOverlay,textGeometry,visibleImage} from './exportGeometry'
 import PptxGenJS from 'pptxgenjs'
 import {getFontEmbedCSS,toPng} from 'html-to-image'
 import JSZip from 'jszip'
@@ -11,10 +12,6 @@ import {deliver} from './deliver'
 const inch=90
 function color(css:string) {
   return (css.match(/\d+/g)||[]).slice(0,3).map(x=>Number(x).toString(16).padStart(2,'0')).join('') || '192D47'
-}
-function geometry(el:Element,root:DOMRect) {
-  const r=el.getBoundingClientRect()
-  return {x:(r.left-root.left)/inch,y:(r.top-root.top)/inch,w:r.width/inch,h:r.height/inch}
 }
 function typeface(el:Element) {
   const s=getComputedStyle(el)
@@ -40,37 +37,9 @@ function nativeTable(table:HTMLTableElement,root:DOMRect,slide:PptxGenJS.Slide) 
     colW:Array.from(rows[0].cells,c=>c.getBoundingClientRect().width/inch),rowH:rows.map(r=>r.getBoundingClientRect().height/inch)})
 }
 
-// Export only the visible crop. A recipient cannot uncover discarded pixels
-// in the PPTX by resetting a crop in PowerPoint.
-function nativeImage(image:HTMLImageElement,root:DOMRect,slide:PptxGenJS.Slide) {
-  const crop=image.closest('.sd-cropped')
-  const frame=geometry(crop||image,root)
-  const original=geometry(image,root)
-  const srcW=image.naturalWidth,srcH=image.naturalHeight
-  let sx=0,sy=0,sw=srcW,sh=srcH
-  if(crop) {
-    sx=(frame.x-original.x)*srcW/original.w
-    sy=(frame.y-original.y)*srcH/original.h
-    sw=frame.w*srcW/original.w
-    sh=frame.h*srcH/original.h
-  } else if (getComputedStyle(image).objectFit==='cover') {
-    const scale=Math.max(frame.w/srcW,frame.h/srcH)
-    sw=frame.w/scale;sh=frame.h/scale;sx=(srcW-sw)/2;sy=(srcH-sh)/2
-  } else {
-    const scale=Math.min(frame.w/srcW,frame.h/srcH)
-    frame.x+=(frame.w-srcW*scale)/2;frame.y+=(frame.h-srcH*scale)/2
-    frame.w=srcW*scale;frame.h=srcH*scale
-  }
-  const canvas=document.createElement('canvas')
-  const ratio=Math.min(1,3200/Math.max(sw,sh))
-  canvas.width=Math.max(1,Math.round(sw*ratio));canvas.height=Math.max(1,Math.round(sh*ratio))
-  canvas.getContext('2d')!.drawImage(image,sx,sy,sw,sh,0,0,canvas.width,canvas.height)
-  slide.addImage({...frame,data:canvas.toDataURL(),altText:image.alt})
-}
-
 function textBox(el:HTMLElement,root:DOMRect,slide:PptxGenJS.Slide,ids:number[]) {
   const style=getComputedStyle(el)
-  const rect=geometry(el,root)
+  const rect=textGeometry(el,root)
   const runs:PptxGenJS.TextProps[]=[]
   if (el.matches('li')) {
     const list=el.parentElement!
@@ -109,18 +78,18 @@ async function pageToPowerPoint(el:HTMLElement,slide:PptxGenJS.Slide,ids:number[
   for(const node of el.querySelectorAll<HTMLElement>(nativeSelectors)) {
     if (!node.offsetWidth || !node.offsetHeight || node.closest('[data-native],.sd-trend,.sd-snippet')) continue
     if (node.querySelector('.katex,svg,i,img,ul,ol') || node.closest('.katex')) continue
-    if (node instanceof HTMLImageElement) overlays.push(()=>nativeImage(node,root,slide))
+    if (node instanceof HTMLImageElement) overlays.push(()=>slide.addImage(visibleImage(node,root)))
     else if (node instanceof HTMLTableElement) overlays.push(()=>nativeTable(node,root,slide))
     else if (node.innerText.trim()) overlays.push(()=>textBox(node,root,slide,ids))
     else continue
     node.dataset.native='true'
-    node.style.opacity='0'
+    hideOverlay(node)
   }
   const art=await toPng(el,{pixelRatio:1.5,fontEmbedCSS:fonts,style:{position:'relative',transform:'none'}})
   slide.background={data:art}
   overlays.forEach(add=>add())
 }
-export async function exportVisual(deck:Deck,images:Assets,mode:'png'|'pptx',output:Output,progress:(n:number)=>void) {
+export async function exportVisual(deck:Deck,images:Assets,mode:'png'|'pptx'|'beamer',output:Output,progress:(n:number)=>void) {
   const name=deck.title || '学术演示'
   const {ids}=output
   return renderPages(deck,images,{ids},async({main,sheets})=>{
@@ -131,6 +100,8 @@ export async function exportVisual(deck:Deck,images:Assets,mode:'png'|'pptx',out
     pptx.title=name
     pptx.author=deck.meta.author || 'Facet'
     const zip=new JSZip()
+    const tex:string[]=[]
+    const beamer=mode==='beamer'?await import('./beamer'):undefined
     for(const [n,sheet] of sheets.entries()) {
       progress(n+1)
       const article=sheet.querySelector<HTMLElement>('.sd-slide')!
@@ -143,7 +114,9 @@ export async function exportVisual(deck:Deck,images:Assets,mode:'png'|'pptx',out
         item.style.fontSize=style.fontSize
         item.style.fontWeight=style.fontWeight
       }
-      if(mode==='pptx') {
+      if(beamer) {
+        tex.push(await beamer.frame(article,ids[n],zip,fonts))
+      } else if(mode==='pptx') {
         const slide=pptx.addSlide()
         await pageToPowerPoint(article,slide,ids,fonts)
         const notes=deck.pages[ids[n]].options?.notes
@@ -155,6 +128,11 @@ export async function exportVisual(deck:Deck,images:Assets,mode:'png'|'pptx',out
         if(ids.length===1) return deliver(pageName,'png',bytes)
         zip.file('slide-'+String(ids[n]+1).padStart(3,'0')+'.png',bytes)
       }
+    }
+    if(beamer) {
+      zip.file('main.tex',beamer.documentSource(tex))
+      zip.file('README.txt',beamer.instructions)
+      return deliver(name+' - Beamer','zip',await zip.generateAsync({type:'uint8array'}))
     }
     if (mode==='png') return deliver(name,'zip',await zip.generateAsync({type:'uint8array'}))
     const data=await pptx.write({outputType:'arraybuffer',compression:true}) as ArrayBuffer

@@ -3,7 +3,7 @@ import { useState, type RefObject } from 'react'
 import { ArchiveRestore, ChevronRight, FilePlus2, ImagePlus, Layers, X, BookmarkPlus, Trash2 } from 'lucide-react'
 import { layouts, type Layout } from './catalog'
 import { parseDeck, setMeta, slice, type SlideOptions, type Deck, type MetaKey } from './markdown'
-import { type Assets, imageKey, imageBytes, libraryBytes } from './assets'
+import { type Assets, validImagePath, imageBytes, libraryBytes } from './assets'
 import { Slide } from './Slide'
 import type { PickImage } from './Inspector'
 import { ComponentShelf } from './ComponentShelf'
@@ -108,7 +108,7 @@ export function Panels({configure,presenter,busy,position,deck,index,images,refs
       <button className="sd-upload" disabled={!!deck.issue} onClick={() => pick(insertImages)}><ImagePlus size={16}/>导入并插入</button>
       <p>可拖入或粘贴 PNG、JPEG、WebP。点击缩略图复用原图。</p>
       {missing.map(key => <div className="sd-relink" key={key}><strong>缺少图片</strong><div>{key}</div>
-        {imageKey(key) ? <button onClick={() => pick(()=>{},key)}><ArchiveRestore size={14}/>重新关联</button> :
+        {validImagePath(key) ? <button onClick={() => pick(()=>{},key)}><ArchiveRestore size={14}/>重新关联</button> :
           <small>请在源码中改用文稿目录内的相对路径。</small>}
       </div>)}
       {!!Object.keys(images).length && <div className="sd-library-info">

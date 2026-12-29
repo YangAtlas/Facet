@@ -1,11 +1,11 @@
 # Facet 项目指南
 
-Facet v0.3 的主线是本地优先、基于 Markdown 的可视化学术演示编辑器。学生决定每页讲什么、用哪些证据以及何时翻页。工具负责排版，帮助学生从整场汇报的视角检查论证。当前开发进度和各阶段验收条件见 [v0.2 重构计划](docs/v0.2-plan.md)。
+Facet v0.4 的主线是本地优先、基于 Markdown 的可视化学术演示编辑器。学生决定每页讲什么、用哪些证据以及何时翻页。工具负责排版，帮助学生从整场汇报的视角检查论证。当前开发进度和各阶段验收条件见 [v0.2 重构计划](docs/v0.2-plan.md)。
 
-## v0.3 的设计约定
+## 设计约定
 
 - 以独立的 16:9 幻灯片为基本编辑单位。新建、复制、移动、删除和拆页由用户控制。溢出时指出问题，保留原文与页数。不要把旧版按三级标题分帧和自动续页的规则带入新编辑器。
-- 默认源文件为 UTF-8 Markdown，资源优先使用相对路径。文件头描述演示文稿，独立的 `---` 行分隔页面，`#` 表示章节，`##` 表示页标题，数学公式采用 LaTeX 语法。代码、公式和指令块内的分隔符属于正文。LaTeX Beamer 是计划中的专业导出格式。
+- 默认源文件为 UTF-8 Markdown，资源优先使用相对路径。文件头描述演示文稿，独立的 `---` 行分隔页面，`#` 表示章节，`##` 表示页标题，数学公式采用 LaTeX 语法。代码、公式和指令块内的分隔符属于正文。Beamer 项目由 Markdown 单向导出。
 - 画布、大纲、浏览、源码共享同一份内容。保留未编辑的 Markdown 原文、未知扩展和元数据。解析不完整时允许用户查看并修改源码，避免静默丢弃数据。测试覆盖外部文件、跨视图编辑和保存后重开。
 - 大纲每页一行，只列页码、章节和标题。支持直接改写、拖动排序和返回画布。不要添加摘要字段、提取面板或缩略图。
 - 「复用页面」选择器仅限同一非空课题内的其他有效文稿。手动复制粘贴在同一窗口内可跨课题和未归档文稿，输入框保留原生文本操作。按选择顺序插在当前页后，保留原稿和当前稿元数据。只复制所选页引用的图片，新增资源与正文一起保存、撤销和重做。
@@ -25,6 +25,16 @@ Facet v0.3 的主线是本地优先、基于 Markdown 的可视化学术演示�
 - `ThemeSettings.tsx` 管理全局样式、课题默认和共享 JSON，样式以 `facetStyle` 写入文件头。导入时只接受固定选项。文献由 `bibliography.ts` 和 `Citations.tsx` 管理，仅引用记录写入单页设置。
 - `ExportDialog.tsx` 选择范围，`pdf.tsx` 统一离屏渲染、检查、PDF 和讲义。`powerpoint.ts` 延迟加载 PNG 和 PPTX 导出，常规文字、表格和图片需保留为独立对象。原始 Markdown 可继续编辑。新增输出应验证文件实际结构、备用页范围、图片裁剪和备注隔离。
 - 回归入口为 `tests/research.test.ts`、`tests/e2e/research.spec.ts` 和 `scripts/desktop-check.mjs`。测试和打包不得提交用户文稿或私人模板。
+- 草稿缓存和文稿库可能独立写入失败。启动恢复时不可用旧缓存覆盖更新的库记录。局部导出的自动目录和章节导航只使用导出范围内的页面，手动页码链接保留原目标校验。回归见 `tests/e2e/recovery-export.spec.ts`。
+
+## v0.4 素材复用、批注与导出约定
+
+- `MaterialsDialog.tsx` 和 `materials.ts` 只读取当前非空课题内有效且未删除的文稿。素材派生自正文和每页引用。`inline.ts` 与画布共享行内语法。插入前复核来源，使用 `reuse.ts` 处理同名图片、资源限额和撤销。
+- `Workbench.tsx` 与 `find.ts` 使用原始文本区间查找和替换。跳过元数据、代码、公式、链接目标和私有字段。改变页面、组件或图片引用时须拒绝操作，批量替换只记录一次撤销。
+- `Reviews.tsx` 把批注保存到 `facet-slide` 的 `comments`，组件通过 `facet-layout` 中的 `anchor` 与批注对应。移动保留锚点，复制单个组件清除锚点，移除后保留历史意见。放映和演示输出均隔离批注，Markdown 与文稿包保留批注。
+- `facet-frame` 记录替换前的原图宽高，顺序位于宽度标记后、`facet-crop` 前。验证自动布局、自由定位、裁剪、撤销、重开和导出时的比例。
+- `beamer.ts` 与 PowerPoint 共用 `exportGeometry.ts`，只在离屏副本上拆分可编辑对象和背景。普通文本转义，数学命令按白名单导出，复杂内容回退为图像。用 XeLaTeX 禁用 shell escape 编译两次，检查封面、页内导航、三线表、公式、裁剪和备注隔离。
+- 回归入口为 `tests/workbench.test.ts`、`tests/e2e/workbench.spec.ts` 和 `scripts/desktop-check.mjs`。浏览器测试在输出目录保存两份可编译样稿 `beamer.zip` 和 `sample.zip`。
 
 ## 启动与构建
 
@@ -37,7 +47,7 @@ Facet v0.3 的主线是本地优先、基于 Markdown 的可视化学术演示�
 | 验证生产构建 | `pnpm build && pnpm desktop` | 构建包含类型检查。未指定开发地址时，Electron 加载 `dist/index.html` |
 | 制作安装包 | `pnpm dist:mac` 或 `pnpm dist:win` | electron-builder 输出到 `release/`。只生成应用目录时执行 `pnpm run pack` |
 
-## v0.3 代码入口
+## 代码入口
 
 | 任务 | 入口与检查点 |
 | --- | --- |
@@ -73,5 +83,5 @@ Facet v0.3 的主线是本地优先、基于 Markdown 的可视化学术演示�
 - `tests/e2e/topics.spec.ts` 覆盖课题、时间线、分类、汇总目录、章节跳转、PDF 链接及组件编辑。`tests/e2e/flow.spec.ts` 覆盖对齐、并排、配色、宽高、正文分段、图片和打印预览。`tests/e2e/shelf.spec.ts` 覆盖分区、搜索、模板入口和窄屏操作。资源变更同时检查 `academic.spec.ts` 和 `library.spec.ts`。新增组件应验证 Markdown 往返、比例、放映和导出。
 - `tests/reuse.test.ts` 和 `tests/e2e/reuse.spec.ts` 覆盖大纲改写、拖动排序、课题隔离、跨稿选页、图片去重与避让、即时刷新和写入失败重试。
 - 更新功能检查 `tests/updates.test.ts` 和 `tests/e2e/updates.spec.ts`。保持普通退出不触发安装，禁止将令牌或签名证书打入应用。
-- 桌面端执行 `pnpm build && node scripts/desktop-check.mjs`，用临时用户目录验证打开、保存、图片重开、汇总包、跨稿复制到新目录、PDF 页数、冲突及退出。`electron/main.cjs` 和 `preload.cjs` 需保留沙箱与上下文隔离。
+- 桌面端执行 `pnpm build && node scripts/desktop-check.mjs`，用临时用户目录验证打开、保存、图片重开、汇总包、跨稿复制到新目录、PDF 页数、PNG、PPTX、Beamer、冲突及退出。将 `FACET_EXECUTABLE` 设为本机构建的应用可执行文件绝对路径，可复用同一套测试验证打包结果。`electron/main.cjs` 和 `preload.cjs` 需保留沙箱与上下文隔离。
 - 保留用户的 `*.facet` 和 `*.facet.bak`。不要提交 `dist/`、`release/`、`output/` 或 `test-results/` 中的生成物。`build/icon.icns` 与 `build/icon.svg` 是受版本控制的打包资源。

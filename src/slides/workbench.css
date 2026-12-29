@@ -1,0 +1,50 @@
+.sd-app .sd-status {gap:clamp(4px,1vw,16px);padding-inline:14px}
+.sd-status [role=status],.sd-status .sd-category {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sd-status .sd-category {max-width:24vw;justify-content:flex-start;flex-shrink:0}
+.sd-status button.sd-utility {font-size:12px;padding:4px;gap:5px}
+.sd-status .sd-utility b {color:#fff;background:var(--leaf);padding:0 5px;border-radius:10px;font-size:10px}
+.sd-work-dialog {border:none;max-height:90dvh;width:min(630px,94vw);padding:22px 26px;border-radius:14px;box-shadow:0 20px 78px #12274436;color:var(--ink)}
+.sd-work-dialog::backdrop {background:#11274658;backdrop-filter:blur(4px)}
+.sd-work-dialog[open] {display:flex;flex-direction:column;gap:13px}
+.sd-work-dialog :is(header,footer),.sd-work-row,.sd-work-dialog nav {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sd-work-dialog :is(header,footer) {justify-content:space-between}
+.sd-work-dialog footer {border-top:1px solid var(--line);padding-top:13px}
+.sd-work-dialog h2 {font-size:19px}
+.sd-work-dialog label {display:inline-flex;align-items:center;gap:5px;color:var(--sub);font-size:12px}
+.sd-work-row label + label {margin-left:12px}
+.sd-work-dialog :is(input:not([type=checkbox]),select,textarea) {border:1px solid var(--line);border-radius:7px;min-width:0;padding:9px;font-size:13px;color:var(--ink);background:white}
+.sd-work-dialog :is(input,textarea,select):focus-visible {outline:2px solid #8fb9ed;outline-offset:1px}
+.sd-work-dialog input:not([type=checkbox]) {flex:1}
+.sd-work-dialog textarea {resize:vertical;min-height:72px}
+.sd-work-row strong {max-width:38%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sd-work-dialog small,.sd-work-dialog>p,.sd-work-list>p,.sd-materials>section>p {font-size:12px;color:var(--sub)}
+.sd-work-dialog [role=alert] {color:#a03628}
+.sd-work-dialog footer small {flex:1}
+.sd-work-dialog .sd-work-row .sd-accent {margin-left:auto}
+.sd-work-dialog button:not(.sd-accent) {color:var(--leaf);background:#f1f5fb;font-size:12px}
+.sd-work-dialog header button:not(.sd-accent) {background:transparent}
+.sd-work-dialog nav {gap:4px;background:#f1f5fb;border-radius:8px;padding:4px}
+.sd-work-dialog nav button {flex:1}
+.sd-work-dialog nav [aria-pressed=true] {background:white;color:var(--leaf);font-weight:600;box-shadow:0 1px 4px #13346421}
+.sd-work-list {overflow:auto;max-height:43vh;min-height:94px}
+.sd-work-list>p {padding:22px;text-align:center;line-height:1.8}
+.sd-work-dialog .sd-work-list>button {display:flex;justify-content:flex-start;align-items:center;gap:12px;text-align:left;white-space:normal;width:100%;color:var(--ink);background:white;font-size:13px;padding:11px 12px;border:1px solid transparent}
+.sd-work-dialog .sd-work-list>button[aria-pressed=true] {border-color:#b6cfef;background:var(--tint);color:var(--leaf)}
+.sd-work-list>button small,.sd-work-list>button svg {flex:none}
+.sd-work-list>button span {overflow-wrap:anywhere;min-width:0;line-height:1.5}
+.sd-work-list mark {color:#764200;background:#ffedac}
+.sd-comment {padding:12px 0;border-top:1px solid var(--line)}
+.sd-comment .sd-work-row small {flex:1;overflow-wrap:anywhere}
+.sd-app .sd-comment p {padding:8px 9px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.sd-work-wide {width:min(902px,95vw)}
+.sd-materials {display:grid;grid-template-columns:35% minmax(0,1fr);gap:12px;min-height:0}
+.sd-materials .sd-work-list {height:41vh;min-height:245px}
+.sd-materials button span,.sd-materials button small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-materials button small {margin-top:5px}
+.sd-materials>section {padding:18px;background:#f1f5fa;align-content:center;border-radius:8px;min-width:0;overflow:auto}
+.sd-materials>section>.sd-frame {pointer-events:none;box-shadow:0 3px 12px #19395919}
+.sd-app .sd-materials>section>p {margin-top:10px;overflow-wrap:anywhere}
+.sd-materials>section>article {background:#fff;padding:22px;overflow-wrap:anywhere}
+.sd-app .sd-materials>section>article h3 {margin-block:14px;font:600 20px/1.45 Georgia,FacetSong,serif}
+@media(max-width:1080px){.sd-status .sd-utility span {display:none}.sd-app .sd-status {gap:7px;padding-inline:8px}}
+@media(max-width:760px){.sd-materials {grid-template-columns:1fr;overflow:auto}.sd-materials .sd-work-list {height:25vh;min-height:110px}.sd-work-dialog {padding:14px}.sd-work-row {gap:5px}.sd-materials>section {overflow:visible}}

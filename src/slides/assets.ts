@@ -34,12 +34,21 @@ export async function linkedImages(result:Assets, existing:Assets = {}) {
   return loaded
 }
 
+// Only Markdown destinations are URI-encoded. Disk, ZIP and clipboard
+// keys are literal relative paths and may contain a percent sign.
+export function validImagePath(key:string) {
+  return !/[\\:\0-\x1f]/.test(key) && /\.(png|jpe?g|webp)$/i.test(key) &&
+    !key.split('/').some(p=>!p || p.startsWith('.') || /[. ]$/.test(p))
+}
+
+export function imageHref(key:string) {
+  return key.split('/').map(encodeURIComponent).join('/').replace(/\(/g,'%28').replace(/\)/g,'%29')
+}
+
 export function imageKey(href: string) {
   try {
-    const key = decodeURIComponent(href).replace(/^\.\//, '')
-    if (/[\\:\0-\x1f]/.test(key) || !/\.(png|jpe?g|webp)$/i.test(key)) return ''
-    if (key.split('/').some(p => !p || p.startsWith('.') || /[. ]$/.test(p))) return ''
-    return key
+    const key = decodeURIComponent(href.replace(/%(?![\da-f]{2})/gi,'%25')).replace(/^\.\//, '')
+    return validImagePath(key) ? key : ''
   } catch { return '' }
 }
 
@@ -68,7 +77,7 @@ export function referencedAssets(refs: Map<string,number[]>, images: Assets) {
 }
 
 export function figureLink(key: string, caption = '', credit = '') {
-  const path = key.split('/').map(encodeURIComponent).join('/')
+  const path = imageHref(key)
   return '![' + caption.replace(/([\\[\]])/g, '\\$1') + '](' + path +
     (credit ? ' "' + credit.replace(/(["\\])/g, '\\$1') + '"' : '') + ')'
 }
@@ -77,6 +86,10 @@ export function figureLink(key: string, caption = '', credit = '') {
 export type Crop={x:number;y:number;w:number;h:number}
 export function cropComment(crop?:Crop) {
   return crop?'\n<!-- facet-crop: '+[crop.x,crop.y,crop.w,crop.h].join(' ')+' -->':''
+}
+export type ImageFrame={w:number;h:number}
+export function frameComment(frame?:ImageFrame) {
+  return frame?'\n<!-- facet-frame: '+frame.w+' '+frame.h+' -->':''
 }
 export function figureFields(raw: string) {
   const mark=/\n<!-- facet-crop: (\d{1,5}) (\d{1,5}) (\d{1,5}) (\d{1,5}) -->$/.exec(raw)
@@ -87,11 +100,14 @@ export function figureFields(raw: string) {
     crop={x,y,w,h}
     raw=raw.slice(0,mark.index)
   }
+  const fixed=/\n<!-- facet-frame: ([1-9]\d{0,6}) ([1-9]\d{0,6}) -->$/.exec(raw)
+  if (fixed) raw=raw.slice(0,fixed.index)
   const match = /^!\[((?:\\.|[^\]\\])*)\]\((\S+?)(?: "((?:\\.|[^"\\])*)")?\)(?:\n<!-- width:(\d+) -->)?$/.exec(raw)
   if (!match) return
   const key = imageKey(match[2])
   if (!key) return
-  return { key, crop, caption:match[1].replace(/\\(.)/g,'$1'), credit:(match[3] || '').replace(/\\(.)/g,'$1'),
+  return { key, crop, ...(fixed?{frame:{w:+fixed[1],h:+fixed[2]}}:{}),
+    caption:match[1].replace(/\\(.)/g,'$1'), credit:(match[3] || '').replace(/\\(.)/g,'$1'),
     width: Math.min(100,Math.max(25,Number(match[4]) || 100)) }
 }
 
@@ -116,7 +132,7 @@ export async function addRaster(images: Assets, file: File, relink?: string) {
   const {src,ext} = await raster(file)
   const existing = Object.keys(images).find(k => images[k] === src)
   if (existing && !relink) return {images,key:existing}
-  if (relink && (!imageKey(relink) || relink.toLowerCase().replace(/\.jpeg$/,'.jpg').split('.').pop() !== ext)) {
+  if (relink && (!validImagePath(relink) || relink.toLowerCase().replace(/\.jpeg$/,'.jpg').split('.').pop() !== ext)) {
     throw new Error('请使用与原路径扩展名相同的图片，或在组件中更换图片。')
   }
   const stem = file.name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}_-]+/gu, '-').slice(0,54) || 'figure'
@@ -130,7 +146,7 @@ export async function bundle(name:string, source:string, images:Assets) {
   const zip = new JSZip()
   zip.file(name + '.md',source)
   for (const [key,src] of Object.entries(images)) {
-    if (!imageKey(key)) throw new Error('资源路径无效。')
+    if (!validImagePath(key)) throw new Error('资源路径无效。')
     zip.file(key,src.slice(src.indexOf(',')+1),{base64:true})
   }
   return zip.generateAsync({type:'uint8array'})
@@ -179,7 +195,7 @@ export async function readProject(zip:JSZip,doc:JSZip.JSZipObject) {
   for (const item of Object.values(zip.files)) {
     if (item.dir || !item.name.startsWith(prefix) || (item.unsafeOriginalName && item.name !== item.unsafeOriginalName)) continue
     const path = item.name.slice(prefix.length)
-    if (!imageKey(path)) continue
+    if (!validImagePath(path)) continue
     const bytes = await readEntry(item,Math.min(remaining,single))
     remaining -= bytes.length
     const {src,ext} = await raster(new Blob([bytes]))

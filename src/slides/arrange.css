@@ -67,5 +67,7 @@
 .sd-gallery-4 .sd-figure .sd-crop-wrap {--max-crop:138px}
 .sd-cropped {position:relative;overflow:hidden;width:min(100%,calc(var(--max-crop)*var(--crop-ratio,1)));aspect-ratio:var(--crop-ratio,1)}
 .sd-slide .sd-figure .sd-cropped img {position:absolute;max-height:none;max-width:none;object-fit:fill;display:block}
+.sd-crop-fit {position:absolute;inset:0;overflow:hidden;margin:auto}
+.sd-figure > img {aspect-ratio:var(--original-ratio,auto)}
 .sd-block[data-height] .sd-block-body > .sd-figure .sd-crop-wrap {container-type:size;min-height:18px;flex:1 1 0px}
 .sd-block[data-height] .sd-block-body > .sd-figure .sd-cropped {--max-crop:100cqh}

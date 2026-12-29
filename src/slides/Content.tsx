@@ -1,7 +1,8 @@
 import {ranks} from './results'
 import { createContext, Fragment, useContext, useMemo, type ReactNode } from 'react'
 import { ArrowRight, ImagePlus, KeyRound, Lightbulb, TriangleAlert, BookOpen } from 'lucide-react'
-import { Marked, type Token, type Tokens } from 'marked'
+import type { Token, Tokens } from 'marked'
+import {markdown} from './inline'
 import { renderMath } from '../core/math'
 import { accentValue, icons, semanticItems } from './symbols'
 import { Contents, MarkdownLink } from './Navigation'
@@ -23,44 +24,28 @@ function Figure({raw,letter}:{raw:string;letter?:string}) {
   const url = fig && images[fig.key]
   if (!url) return <div className="sd-image-slot sd-missing"><ImagePlus size={36}/>
     {raw ? '缺少图片 · ' + (fig?.key || raw) : '选择图片'}</div>
+  const aspect=fig.frame && fig.frame.w/fig.frame.h
   return <figure className="sd-figure" style={{width:fig.width+'%'}}>
     {fig.crop ? <div className="sd-crop-wrap">
-      <div className="sd-cropped" key={fig.crop.w+'/'+fig.crop.h}>
-        <img src={url} alt={fig.caption || fig.key} style={{
+      <div className="sd-cropped" key={fig.crop.w+'/'+fig.crop.h+'/'+aspect}>
+        <div className="sd-crop-fit"><img src={url} alt={fig.caption || fig.key} style={{
           width:1000000/fig.crop.w+'%',height:1000000/fig.crop.h+'%',
           left:-100*fig.crop.x/fig.crop.w+'%',top:-100*fig.crop.y/fig.crop.h+'%',
         }} onLoad={e=>{
           const image=e.currentTarget
-          const ratio=image.naturalWidth*fig.crop!.w/(image.naturalHeight*fig.crop!.h)
-          image.parentElement!.style.setProperty('--crop-ratio',String(ratio))
-        }}/>
+          const natural=image.naturalWidth/image.naturalHeight
+          const ratio=(aspect || natural)*fig.crop!.w/fig.crop!.h
+          const fit=image.parentElement!
+          fit.parentElement!.style.setProperty('--crop-ratio',String(ratio))
+          fit.style.width=100*Math.min(1,natural/(aspect || natural))+'%'
+          fit.style.height=100*Math.min(1,(aspect || natural)/natural)+'%'
+        }}/></div>
       </div>
-    </div> : <img src={url} alt={fig.caption || fig.key}/>}
+    </div> : <img src={url} alt={fig.caption || fig.key} style={{'--original-ratio':aspect} as React.CSSProperties}/>}
     {(fig.caption || letter) && <figcaption data-letter={letter}>{letter && <b>({letter}) </b>}{fig.caption}</figcaption>}
     {fig.credit && <small>来源　{fig.credit}</small>}
   </figure>
 }
-
-const markdown = new Marked({
-  extensions: [{
-    name:'annotation',level:'inline',
-    start(text) { return text.search(/:(?:icon|badge)\[|==/) },
-    tokenizer(text) {
-      const token = /^:(icon|badge)\[([^\]\n]+)\]/.exec(text)
-      if (token) return {type:token[1],raw:token[0],text:token[2]}
-      const mark = /^==([^=\n]+)==/.exec(text)
-      if (mark) return {type:'highlight',raw:mark[0],text:mark[1]}
-    },
-  },{
-    name: 'inlineMath',
-    level: 'inline',
-    start: text => text.indexOf('$'),
-    tokenizer(text) {
-      const match = /^\$((?:\\.|[^$\\\n])+?)\$/.exec(text)
-      if (match) return { type: 'inlineMath', raw: match[0], text: match[1] }
-    },
-  }],
-})
 
 function Formula({ text, display = false }: { text: string; display?: boolean }) {
   try {

@@ -1,12 +1,12 @@
 import {gallery,importTable,type Grid} from './results'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Copy, Trash2, X, Check, ArrowDown, ArrowUp, ImagePlus, Repeat2, Plus, AlignLeft, AlignCenter, AlignRight, Columns2, Rows2, PanelRightOpen, RotateCcw } from 'lucide-react'
 import { type Span, slice } from './markdown'
 import { directive, group } from './catalog'
 import { ComponentShelf } from './ComponentShelf'
 import { icons, semanticItems, accentValue, palette } from './symbols'
 import { CropDialog } from './CropDialog'
-import { figureFields, figureLink, cropComment, type Assets } from './assets'
+import { figureFields, figureLink, cropComment, frameComment, type Assets } from './assets'
 import { scaledBlock, minScale, maxScale, widthOf, alignmentOf, minWidth, minHeight, maxHeight, minColumn, originalSize, type BlockStyle } from './scale'
 import type { Placement } from './flow'
 
@@ -83,19 +83,25 @@ function ItemEditor({text,change,tasks}:{text:string;change:(s:string)=>void;tas
 
 function Picture({field, images, pick, onChange}:{field:Field; images:Assets;pick:PickImage;onChange:(value:string,atomic?:boolean)=>void}) {
   const [cropping,setCropping]=useState(false)
+  const preview=useRef<HTMLImageElement>(null)
   const figure = figureFields(field.value)
   const {key = '',caption = '',credit = '',width = 100} = figure || {}
   function update(changes:Partial<NonNullable<typeof figure>>) {
-    const f = {key,caption,credit,width,crop:figure?.crop,...changes}
-    const text=figureLink(f.key,f.caption,f.credit) + (f.width < 100 ? '\n<!-- width:'+f.width+' -->' : '') + cropComment(f.crop)
-    onChange(field.replace(text),'crop' in changes || 'key' in changes)
+    const f = {key,caption,credit,width,crop:figure?.crop,frame:figure?.frame,...changes}
+    const img=preview.current
+    if(changes.key && changes.key!==key && !f.frame && img?.naturalWidth && img.naturalHeight) {
+      f.frame={w:img.naturalWidth,h:img.naturalHeight}
+    }
+    const text=figureLink(f.key,f.caption,f.credit) + (f.width < 100 ? '\n<!-- width:'+f.width+' -->' : '') + frameComment(f.frame) + cropComment(f.crop)
+    onChange(field.replace(text),'crop' in changes || 'key' in changes || 'frame' in changes)
   }
   return <div className="sd-picture">
     <strong>{field.label}</strong>
-    {images[key] && <img src={images[key]} alt={caption}/>}
-    <button className="sd-upload" onClick={() => pick(([path]) => update({key:path}))}>
-      <ImagePlus size={15}/>{key ? '更换图片' : '选择图片'}
+    {images[key] && <img ref={preview} src={images[key]} alt={caption}/>}
+    <button className="sd-upload" title={key?'更换图片，保留图框、位置和裁剪范围':'选择图片'} onClick={() => pick(([path]) => update({key:path}))}>
+      <ImagePlus size={15}/>{key ? '原位替换图片' : '选择图片'}
     </button>
+    {figure?.frame && <button onClick={()=>update({frame:undefined})}>按新图比例显示</button>}
     {images[key] && <div className="sd-crop-tools">
       <button onClick={()=>setCropping(true)}>裁剪图片</button>
       {figure?.crop && <button onClick={()=>update({crop:undefined})}>还原裁剪</button>}

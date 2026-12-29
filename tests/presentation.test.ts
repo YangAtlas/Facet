@@ -7,6 +7,17 @@ import {capture,pasteClip} from '../src/slides/reuse'
 const source='\uFEFF---\r\ntitle: A\r\nextra: 3\r\n---\r\n## 开场\r\n---\r\n# 实验\r\n## 任务\r\n\r\n测试\r\n---\r\n## 结果\r\n---\r\n# 讨论\r\n## 总结'
 const notes='第二条\n---\n# 不改章节\n--> <!--\n![仅备注](a.png)'
 describe('演讲设置和章节',()=>{
+  it('keeps pasted Unicode line and paragraph separators inside private notes',()=>{
+    const notes='先讲结果\u2028不公开的实验细节\u2029再讲计划'
+    const original='## 结果\n\n正文'
+    const pasted='## 结果\n\n<!-- facet-slide: '+JSON.stringify({notes})+' -->\n正文'
+    for (const raw of [pasted,setSlideOptions(parseDeck(original),[0],{notes})]) {
+      const deck=parseDeck(raw)
+      expect(deck.pages[0].options?.notes).toBe(notes)
+      expect(capture(deck,0,{}).text).toBe(original)
+      expect(setSlideOptions(deck,[0],{notes:''})).toBe(original)
+    }
+  })
   it('keeps notes out of blocks and preserves BOM, CRLF and adjacent text',()=>{
     const updated=setSlideOptions(parseDeck(source),[1],{notes,reveal:'items',backup:true})
     const deck=parseDeck(updated)

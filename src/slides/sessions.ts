@@ -26,7 +26,7 @@ export type Session={
   // short bookmarks into the library, with images loaded on first activation.
   bookmark?:Bookmark
   history:History
-  storage:{created:number; saved?:{source:string;images:Assets}}
+  storage:{created:number; draftTime?:number; saved?:{source:string;images:Assets}}
 }
 
 export function session(file:Current,images:Assets={},id:string=crypto.randomUUID(),index=0):Session {
@@ -48,6 +48,7 @@ export function restore() {
     if (typeof draft?.source==='string') {
       const id=String(draft.project || crypto.randomUUID())
       const current=session({source:draft.source},{},id,Number.isInteger(draft.index)?draft.index:0)
+      if (Number.isFinite(draft.savedAt)) current.storage.draftTime=draft.savedAt
       if (draft.source!==sample) current.file={source:'\0'}
       const tabs=new Map<string,Session>()
       if (Array.isArray(draft.tabs)) for (const item of draft.tabs) {
@@ -72,7 +73,7 @@ export function persist(frame:Frame,project:string,tabs:Session[]) {
         t.deck.source===sample?'sample':t.deck.source===blank?'blank':undefined
       return {id:t.id,index:t.index,title:tabTitle(t),template}
     })
-    localStorage.setItem(draftKey,JSON.stringify({...frame,project,tabs:bookmarks}))
+    localStorage.setItem(draftKey,JSON.stringify({...frame,project,tabs:bookmarks,savedAt:Date.now()}))
     return true
   } catch {return false}
 }
